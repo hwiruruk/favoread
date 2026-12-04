@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""셀럽 이름 -> 예스24 작가번호 탐색 -> 예스24 '작가파일'의 '작가의 추천'(= 아티스트의 추천) 수집.
+알라딘 '저자의 추천'(tools/fetch_aladin_recommend.py)을 대신한다.
+
+사용: python3 tools/fetch_yes24_recommend.py [--names 최정훈(잔나비),조인성] [--limit N] [--out 파일.csv]
+      (--names 없으면 data.csv 의 '연예인' 열 전체. 이미 처리한 이름은 캐시로 건너뜀)
+      python3 tools/fetch_yes24_recommend.py --ids 352906,114022     # 작가번호를 바로 지정
+
+예스24 구조 (최정훈(잔나비) 작가파일로 확인)
+  작가파일   https://www.yes24.com/product/author/{작가번호}
+             <title> = "이름 | 직업 - 예스24"   (직업: 아티스트·문학가·…)
+             '작가의 추천' 섹션(#authorRecommendList)이 서버에서 이미 렌더링돼 있다.
+             화면에는 '아티스트의 추천'처럼 직업별 이름으로 나온다.
+  추천 목록  GET /Product/Author/GetAuthorRecommendList?authNo={번호}&pageNumber={n}&pageSize={m}
+             (화면 페이저 1·2 가 이 요청이다. pageSize 를 크게 주면 한 번에 다 온다.)
+             <li class="item"> 하나가 추천 한 건:
+               · /product/goods/{상품번호}     — 책 링크 (표지 https://image.yes24.com/goods/{상품번호}/L)
+               · .info_name a                  — 도서명
+               · .info_auth .auth a            — 저자 (여러 명이면 여러 개)
+               · .info_pub a                   — 출판사
+               · .info_origin                  — 추천사 본문 (펼쳐보기 전체 텍스트가 이미 들어 있음)
+  이름 -> 번호  https://www.yes24.com/product/search?domain=ALL&query={이름}
+             결과 속 저자 링크 ...&authorNo={번호}&author={표기} 에서 얻는다.
+             표기는 '최정훈 (잔나비)' 처럼 괄호 앞에 공백이 들어간다.
+
+알라딘 쪽과 다른 점
+  · 알라딘은 '이 책을 이 사람이 추천'이 도서명 옆 마이리스트 칸이었고 광고 문구가 섞였다.
+    예스24 는 칸이 분명해서 판촉 문구 거름 작업이 필요 없다.
+  · 예스24 추천사에는 날짜가 없다.
+"""
+import argparse, csv, html, json, os, re, sys, time, urllib.parse, urllib.request
+
+UA = {"User-Agent": "Mozilla/5.0"}
+BASE = "https://www.yes24.com"
+SEARCH = BASE + "/product/search?domain={d}&query={k}"
+AUTHOR = BASE + "/product/author/{n}"
+RECLIST = BASE + "/Product/Author/GetAuthorRecommendList?authNo={n}&pageNumber={p}&pageSize=50"
+CACHE = os.path.join(os.path.dirname(__file__), ".yes24_cache.json")
+SLEEP = 0.4
+
+
+def get(url):
+    for _ in range(3):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30).read().decode("utf-8", "ignore")
+        except Exception:
+            time.sleep(2)
+    return ""
+
+
+def base_name(n):  # 'RM(BTS)' -> 'RM'
+    return re.sub(r"\(.*", "", n).strip()
+
+
+def norm(s):  # '최정훈 (잔나비)' == '최정훈(잔나비)'
+    return re.sub(r"\s+", "", html.unescape(s)).lower()
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
+def candidates(full):
+    """이름으로 검색해 (작가번호, 표기) 후보를 모은다. 표기가 이름과 같은 것만, 전체 표기(괄호 포함)가 같은 것을 앞에."""
+    base = base_name(full)
+    found = {}
+    qs = [full] if full == base else [full, base + " " + re.sub(r".*\((.*)\).*", r"\1", full)]
+    for q in qs:
+        for d in ("ALL", "MUSIC"):
+            page = get(SEARCH.format(d=d, k=urllib.parse.quote(q)))
+            for no, label in re.findall(r"authorNo=(\d+)&(?:amp;)?author=([^\"&]+)", page):
+                label = urllib.parse.unquote(html.unescape(label))
+                found.setdefault(no, label)
+            time.sleep(SLEEP)
+    exact = [n for n, l in found.items() if norm(l) == norm(full)]
+    same = [n for n, l in found.items() if base_name(l) == base and n not in exact]
+    return (exact + same)[:8], found
+
+
+def author_page(no):
+    """작가파일 제목에서 이름·직업을 읽는다. 없는 번호면 None."""
+    m = re.search(r"<title>(.*?)</title>", get(AUTHOR.format(n=no)), re.S)
+    if not m or "|" not in m.group(1):
+        return None
+    name, rest = m.group(1).split("|", 1)
+    return {"name": clean(name), "job": clean(rest.replace("- 예스24", ""))}
+
+
+def parse_list(h):
+    items = []
+    for it in re.findall(r'<li class="item">(.*?)</li>\s*(?=<li class="item">|</ul>)', h, flags=re.S):
+        gid = re.search(r"/product/goods/(\d+)", it)
+        title = re.search(r'info_name">\s*<a[^>]*>(.*?)</a>', it, re.S)
+        if not gid or not title:
+            continue
+        pub = re.search(r'info_pub"><a[^>]*>(.*?)</a>', it, re.S)
+        txt = re.search(r'info_origin">(.*?)</span>', it, re.S)
+        items.append({
+            "상품번호": gid.group(1),
+            "도서명": clean(title.group(1)),
+            "저자": ", ".join(clean(x) for x in re.findall(r'class="auth"><a[^>]*>(.*?)</a>', it)),
+            "출판사": clean(pub.group(1)) if pub else "",
+            "추천사": clean(txt.group(1)) if txt else "",
+        })
+    return items
+
+
+def recommendations(no):
+    items, seen = [], set()
+    for p in range(1, 20):
+        got = [i for i in parse_list(get(RECLIST.format(n=no, p=p))) if i["상품번호"] not in seen]
+        time.sleep(SLEEP)
+        if not got:
+            break
+        for i in got:
+            seen.add(i["상품번호"])
+        items += got
+    return items
+
+
+def flags(c, it):
+    f = []
+    if c.get("동명후보"): f.append("동명후보 " + "/".join(c["동명후보"]))
+    if not it["추천사"]: f.append("추천사 비어 있음")
+    if re.search(r"(^|\s)중에서\s*$", it["추천사"]): f.append("인용 가능성")
+    return "; ".join(f)
+
+
+def fetch(no):
+    a = author_page(no)
+    if not a:
+        return None
+    return {"id": no, "name": a["name"], "job": a["job"], "items": recommendations(no)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--names"); ap.add_argument("--ids"); ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--out", default="yes24_recommend.csv")
+    a = ap.parse_args()
+    cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
+    rows = []
+    if a.ids:  # 번호 직접 지정
+        for no in a.ids.split(","):
+            r = fetch(no.strip())
+            if r and r["items"]:
+                rows.append((r["name"], r, {}))
+            print(no, "->", r and r["name"], r and len(r["items"]), file=sys.stderr)
+    else:
+        if a.names:
+            names = a.names.split(",")
+        else:
+            root = os.path.join(os.path.dirname(__file__), "..", "data.csv")
+            names = sorted({r["연예인"] for r in csv.DictReader(open(root, encoding="utf-8"))})
+        if a.limit: names = names[:a.limit]
+        for n in names:
+            if n not in cache:
+                ids, _ = candidates(n)
+                hits = []
+                for i in ids:
+                    r = fetch(i)
+                    if r and r["items"]:
+                        hits.append(r)
+                found = hits[0] if hits else None
+                if found: found["동명후보"] = [h["id"] for h in hits[1:]]
+                cache[n] = found or {"id": None, "items": []}
+                json.dump(cache, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+            c = cache[n]
+            print(n, "->", c["id"], len(c["items"]), file=sys.stderr)
+            if c["id"]: rows.append((n, c, c))
+    with open(a.out, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["연예인", "예스24작가번호", "직업", "도서명", "저자", "출판사", "추천사", "예스24상품번호", "확인필요", "출처"])
+        for n, c, meta in rows:
+            for it in c["items"]:
+                w.writerow([n, c["id"], c.get("job", ""), it["도서명"], it["저자"], it["출판사"], it["추천사"],
+                            it["상품번호"], flags(meta, it), AUTHOR.format(n=c["id"])])
+
+
+if __name__ == "__main__":
+    main()
