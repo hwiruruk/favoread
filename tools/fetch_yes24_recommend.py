@@ -177,17 +177,73 @@ def scan(lo, hi, threads, hits_path):
             if r["known"]: n_known += 1; continue
             f.write(json.dumps(r, ensure_ascii=False) + "\n"); f.flush(); n_hit += 1
             print(r["id"], r["name"], r["job"], len(r["items"]), file=sys.stderr, flush=True)
+    write_new_csv(hits_path)
     print(f"{lo}~{hi-1}: 새 이름 {n_hit}명, 이미 아는 이름 {n_known}명, 건너뛴 직업 {jobs}", file=sys.stderr)
+
+
+CATEGORY = BASE + "/Product/Author/CategoryAuthorList?type=region&domain=01&section={s}&pageNumber={p}&pageSize=50&order=regist"
+HITS = os.path.join(ROOT, "data", "yes24_scan_hits.jsonl")
+NEW_CSV = os.path.join(ROOT, "data", "yes24_recommend_new.csv")
+
+
+def category_authors(section="13"):
+    """예스24 작가파일 분류 목록(13=유명/방송인, 국내작가)의 (작가번호, 이름)을 끝 페이지까지 모은다."""
+    out, seen = [], set()
+    for p in range(1, 30):
+        h = get(CATEGORY.format(s=section, p=p))
+        got = [(n, clean(t)) for n, t in re.findall(r'/product/author/(\d+)">([^<]+)</a>', h) if clean(t)]
+        got = [g for g in got if g[0] not in seen]
+        if not got: break
+        for n, t in got: seen.add(n)
+        out += got
+        time.sleep(SLEEP)
+    return out
+
+
+def discover(section="13"):
+    """분류 목록에서 새 이름만 골라 추천을 읽고 HITS 에 덧붙인 뒤 CSV 를 다시 만든다."""
+    known = known_names()
+    have = {json.loads(l)["id"] for l in open(HITS, encoding="utf-8")} if os.path.exists(HITS) else set()
+    people = category_authors(section)
+    todo = [(n, t) for n, t in people if n not in have and norm(base_name(t)) not in known]
+    print(f"분류 {len(people)}명, 이미 아는 이름 {sum(1 for n, t in people if norm(base_name(t)) in known)}명, 확인할 {len(todo)}명", file=sys.stderr)
+    with open(HITS, "a", encoding="utf-8") as f:
+        for n, t in todo:
+            r = fetch(n)
+            if r and r["items"]:
+                r["known"] = False
+                f.write(json.dumps(r, ensure_ascii=False) + "\n"); f.flush()
+                print(n, r["name"], r["job"], len(r["items"]), file=sys.stderr)
+    write_new_csv()
+
+
+def write_new_csv(hits=HITS, out=NEW_CSV):
+    """HITS(jsonl) -> data/yes24_recommend_new.csv. 편집기 '예스24 추천사' 창이 읽는다."""
+    rows, seen = [], set()
+    for l in open(hits, encoding="utf-8"):
+        d = json.loads(l)
+        if d["id"] in seen or not d.get("items"): continue
+        seen.add(d["id"]); rows.append(d)
+    with open(out, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["이름", "예스24작가번호", "직업", "도서명", "저자", "출판사", "추천사", "예스24상품번호", "확인필요", "출처"])
+        for d in sorted(rows, key=lambda x: x["name"]):
+            for it in d["items"]:
+                w.writerow([d["name"], d["id"], d["job"], it["도서명"], it["저자"], it["출판사"], it["추천사"],
+                            it["상품번호"], flags({}, it), AUTHOR.format(n=d["id"])])
+    print(f"{len(rows)}명 -> {out}", file=sys.stderr)
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--discover", action="store_true", help="예스24 '유명/방송인' 분류에서 새 이름 찾기 (알라딘에서 본·기각한 이름 제외)")
     ap.add_argument("--scan", help="작가번호 구간 '시작-끝'을 훑어 새 이름 찾기 (예: 348000-358000)")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--hits", default=os.path.join(ROOT, "data", "yes24_scan_hits.jsonl"))
     ap.add_argument("--names"); ap.add_argument("--ids"); ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--out", default="yes24_recommend.csv")
     a = ap.parse_args()
+    if a.discover: return discover()
     if a.scan:
         lo, hi = map(int, a.scan.split("-")); return scan(lo, hi, a.threads, a.hits)
     cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
