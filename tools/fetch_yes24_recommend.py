@@ -28,7 +28,8 @@
     예스24 는 칸이 분명해서 판촉 문구 거름 작업이 필요 없다.
   · 예스24 추천사에는 날짜가 없다.
 """
-import argparse, csv, html, json, os, re, sys, time, urllib.parse, urllib.request
+import argparse, csv, html, json, os, re, sys, threading, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "Mozilla/5.0"}
 BASE = "https://www.yes24.com"
@@ -133,11 +134,62 @@ def fetch(no):
     return {"id": no, "name": a["name"], "job": a["job"], "items": recommendations(no)}
 
 
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+# 예스24 작가파일의 직업 칸에서 연예인으로 볼 것. 문학가·인문/사회 저자 같은 일반 저자는 뺀다.
+JOBS = re.compile(r"아티스트|유명|방송|배우|가수|연예")
+
+
+def known_names():
+    """이미 알라딘에서 찾아봤거나 기각한 이름. 새 이름 찾기에서 건너뛴다.
+    data.csv(알라딘 검색 대상 전체) + 알라딘 추천사 CSV 2개 + 스캔 기록 + 편집기에서 삭제(기각)한 이름."""
+    names = set()
+    def add(n): names.add(norm(base_name(n)))
+    for r in csv.DictReader(open(os.path.join(ROOT, "data.csv"), encoding="utf-8")): add(r["연예인"])
+    d = os.path.join(ROOT, "data")
+    for fn, col in (("aladin_recommend.csv", "연예인"), ("aladin_recommend_new.csv", "이름")):
+        if os.path.exists(os.path.join(d, fn)):
+            for r in csv.DictReader(open(os.path.join(d, fn), encoding="utf-8-sig")): add(r[col])
+    if os.path.exists(os.path.join(d, "aladin_scan_hits.jsonl")):
+        for l in open(os.path.join(d, "aladin_scan_hits.jsonl"), encoding="utf-8"):
+            add(json.loads(l)["name"])
+    if os.path.exists(os.path.join(d, "aladin_hidden.json")):
+        for x in json.load(open(os.path.join(d, "aladin_hidden.json"), encoding="utf-8"))["items"]: add(x["연예인"])
+    return names
+
+
+def scan(lo, hi, threads, hits_path):
+    """작가번호 [lo,hi) 를 훑어 '추천이 있고 직업이 연예인 계열'인 새 이름만 jsonl 에 덧붙인다."""
+    known = known_names()
+    lock = threading.Lock()
+    def one(n):
+        time.sleep(0.1)
+        if not parse_list(get(RECLIST.format(n=n, p=1))): return n, None
+        a = author_page(n)
+        if not a or not JOBS.search(a["job"]): return n, {"skip": a and a["job"]}
+        return n, {"id": str(n), "name": a["name"], "job": a["job"], "items": recommendations(str(n)),
+                   "known": norm(base_name(a["name"])) in known}
+    jobs, n_hit, n_known = {}, 0, 0
+    with ThreadPoolExecutor(min(threads, 8)) as ex, open(hits_path, "a", encoding="utf-8") as f:
+        for n, r in ex.map(one, range(lo, hi)):
+            if not r: continue
+            if "skip" in r:
+                jobs[r["skip"]] = jobs.get(r["skip"], 0) + 1; continue
+            if r["known"]: n_known += 1; continue
+            f.write(json.dumps(r, ensure_ascii=False) + "\n"); f.flush(); n_hit += 1
+            print(r["id"], r["name"], r["job"], len(r["items"]), file=sys.stderr, flush=True)
+    print(f"{lo}~{hi-1}: 새 이름 {n_hit}명, 이미 아는 이름 {n_known}명, 건너뛴 직업 {jobs}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--scan", help="작가번호 구간 '시작-끝'을 훑어 새 이름 찾기 (예: 348000-358000)")
+    ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--hits", default=os.path.join(ROOT, "data", "yes24_scan_hits.jsonl"))
     ap.add_argument("--names"); ap.add_argument("--ids"); ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--out", default="yes24_recommend.csv")
     a = ap.parse_args()
+    if a.scan:
+        lo, hi = map(int, a.scan.split("-")); return scan(lo, hi, a.threads, a.hits)
     cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
     rows = []
     if a.ids:  # 번호 직접 지정
