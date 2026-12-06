@@ -36,6 +36,7 @@
     <button id="notepadBtn" class="btn" title="편집기 메모지 — 떠 있는 메모장. 할 일·조사 메모를 적어 두면 손 놓고 5분 뒤 자동 저장 (notes/editor 브랜치, 사이트엔 안 나감)">🗒️ 메모지</button>
     <button id="subsBtn" class="btn" title="구글 폼 제보(영문·해외 시트)를 읽어 아직 등록 안 된 책을 반영 (시트는 읽기만)">📮 제보 반영</button>
     <button id="alaBtn" class="btn" title="알라딘 '저자의 추천' 페이지에서 모은 셀럽 추천사를 참고용으로 봄 (data/aladin_recommend.csv, 읽기 전용)">📖 알라딘 추천사</button>
+    <button id="y24Btn" class="btn" title="예스24 작가파일 '작가의 추천'에서 모은 셀럽 추천사를 참고용으로 봄 (data/yes24_recommend_new.csv, 읽기 전용)">📗 예스24 추천사</button>
     <a class="btn" href="hearts.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center" title="셀럽·책 하트 순위, 최근 기록, 페이지 조회수 (운영자 전용)">❤️ 하트·조회수 통계</a>
     <button id="saveBtn" class="btn" disabled title="GitHub 드래프트 브랜치에 보관합니다. 사이트에는 안 나갑니다 (Ctrl+S)">📝 드래프트 저장</button>
     <button id="publishBtn" class="btn primary" disabled title="발행본과 바뀐 점을 확인하고 사이트에 내보냅니다">🚀 발행</button>
@@ -393,6 +394,37 @@
   </div>
   <footer class="modal-foot">
     <span id="alaStatus" class="status"></span>
+    <button type="button" class="btn" data-close>닫기</button>
+  </footer>
+</dialog>
+
+<!-- 예스24 '작가의 추천' 추천사 (참고용, 읽기 전용) -->
+<dialog id="y24Dialog" class="modal" style="width: min(820px, 96vw);">
+  <header class="modal-head">
+    <h3>📗 예스24 추천사 (참고용)</h3>
+    <button type="button" class="x" data-close>✕</button>
+  </header>
+  <div class="modal-body" style="max-height: calc(90vh - 130px);">
+    <p class="muted small">
+      예스24 작가파일의 <b>"작가의 추천"</b>(아티스트·방송인 등)에서 모은 추천사입니다(<code>data/yes24_recommend_new.csv</code>).
+      <b>알라딘에서 이미 찾아봤거나 기각한 이름은 빠져 있어요.</b> 사이트에는 나가지 않습니다. 쓸모없는 항목은 <b>🗑 삭제</b>로 지울 수 있어요(<code>data/yes24_hidden.json</code>에 기록돼 재수집돼도 다시 안 나옴, 바로 main에 커밋).
+      "새 책"은 그 셀럽에게 아직 등록되지 않은 책, "새 셀럽"은 우리 리스트에 없는 사람입니다. <b>책 추가</b>를 누르면 편집 중인 목록에 책이 들어가고(예스24 링크·표지 포함, 없는 셀럽이면 셀럽도 만들어짐) 추천사는 💬 내 메모로 들어갑니다. 저장·발행은 평소처럼 하세요.
+    </p>
+    <div class="row">
+      <input id="y24Search" type="search" placeholder="셀럽·도서명·추천사로 검색…" style="flex:1 1 auto;min-width:0">
+      <select id="y24Filter" title="보기 범위" style="flex:0 0 auto;width:auto">
+        <option value="all">전체</option>
+        <option value="new">새 책만</option>
+        <option value="registered">이미 등록된 책</option>
+        <option value="newceleb">우리 리스트에 없는 사람</option>
+      </select>
+    </div>
+    <div id="y24Count" class="muted small" style="margin-top:6px"></div>
+    <ul id="y24List" class="bios-list"></ul>
+    <button type="button" id="y24More" class="btn small hidden" style="margin-top:8px">더 보기</button>
+  </div>
+  <footer class="modal-foot">
+    <span id="y24Status" class="status"></span>
     <button type="button" class="btn" data-close>닫기</button>
   </footer>
 </dialog>

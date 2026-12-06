@@ -3011,6 +3011,171 @@ $('#alaFilter').addEventListener('change', () => { _ala.shown = ALA_PAGE; render
 $('#alaMore').addEventListener('click', () => { _ala.shown += ALA_PAGE; renderAla(); });
 $('#alaBtn').addEventListener('click', openAlaDialog);
 
+/* -------------------- 예스24 추천사 보기 (data/yes24_recommend_new.csv, 읽기 전용) --------------------
+ * tools/fetch_yes24_recommend.py 가 예스24 작가파일 '작가의 추천'에서 모은 셀럽 추천사.
+ * 알라딘에서 이미 찾아봤거나 기각한 이름은 수집 단계에서 빠진다. 알라딘 창과 같은 방식으로 동작한다. */
+const Y24_PATH = 'data/yes24_recommend_new.csv';
+const Y24_HIDDEN_PATH = 'data/yes24_hidden.json';   // 여기서 삭제한 추천사 기록 (재수집돼도 다시 안 나오게)
+const Y24_PAGE = 30;
+const y24Dlg = $('#y24Dialog');
+const _y24 = { rows: null, shown: Y24_PAGE, hidden: new Map(), hiddenSha: null, queue: Promise.resolve() };
+
+function setY24Status(msg) { $('#y24Status').textContent = msg || ''; }
+function y24Key(r) { return [r['연예인'], r['도서명'], r['출처']].join('\u0001'); }
+
+function saveY24Hidden() {
+  _y24.queue = _y24.queue.then(async () => {
+    const items = [..._y24.hidden.values()];
+    const now = new Date();
+    const pad = (x) => String(x).padStart(2, '0');
+    const doc = { _updated: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, items };
+    const last = items[items.length - 1];
+    const { sha } = await Gh.putFile({
+      content: JSON.stringify(doc, null, 2) + '\n', sha: _y24.hiddenSha, path: Y24_HIDDEN_PATH,
+      message: `예스24 추천사 삭제 — ${last['연예인']} · ${last['도서명']}`,
+    });
+    _y24.hiddenSha = sha;
+  });
+  return _y24.queue;
+}
+
+async function openY24Dialog() {
+  if (!Config.token) { toast('GitHub Token을 먼저 설정하세요', 'err'); settingsDlg.showModal(); return; }
+  if (!State.celebs.size) { toast('먼저 ↻ 불러오기로 CSV를 가져오세요', 'err'); return; }
+  y24Dlg.showModal();
+  if (!_y24.rows) {
+    setY24Status('불러오는 중…');
+    try {
+      const { content } = await Gh.getFile(Y24_PATH, { allowMissing: true });
+      const hid = await Gh.getFile(Y24_HIDDEN_PATH, { allowMissing: true });
+      if (!content) { setY24Status(''); $('#y24List').innerHTML = '<li class="muted small">아직 발행 브랜치에 data/yes24_recommend_new.csv 가 없어요. 머지 후 다시 열어 보세요.</li>'; return; }
+      _y24.rows = Papa.parse(content.replace(/^\ufeff/, ''), { header: true, skipEmptyLines: true }).data
+        .map(r => ({ ...r, '연예인': r['이름'] }));
+      _y24.hiddenSha = hid.sha;
+      _y24.hidden = new Map();
+      if (hid.content) (JSON.parse(hid.content).items || []).forEach(x => _y24.hidden.set(y24Key(x), x));
+      setY24Status(`${_y24.rows.length}건`);
+    } catch (err) {
+      setY24Status('');
+      toast('예스24 추천사 불러오기 실패: ' + err.message, 'err');
+      return;
+    }
+  }
+  _y24.shown = Y24_PAGE;
+  renderY24();
+}
+
+function y24Registered(r) {
+  const c = State.celebs.get(r['연예인']);
+  const t = normTitle(r['도서명']);
+  if (!c || !t) return false;
+  return c.books.some(b => { const k = normTitle(b.title); return k && (k === t || t.includes(k) || k.includes(t)); });
+}
+
+function y24Visible() {
+  const q = $('#y24Search').value.trim().toLowerCase();
+  const f = $('#y24Filter').value;
+  return (_y24.rows || []).filter(r => {
+    if (_y24.hidden.has(y24Key(r))) return false;
+    if (q && !`${r['연예인']} ${r['도서명']} ${r['저자']} ${r['추천사']}`.toLowerCase().includes(q)) return false;
+    if (f === 'newceleb') return !State.celebs.has(r['연예인']);
+    if (f === 'new') return !y24Registered(r);
+    if (f === 'registered') return y24Registered(r);
+    return true;
+  });
+}
+
+function renderY24() {
+  const rows = y24Visible();
+  const slice = rows.slice(0, _y24.shown);
+  $('#y24Count').textContent = `${rows.length}건 중 ${slice.length}건 표시`;
+  $('#y24List').innerHTML = slice.map((r, i) => {
+    const reg = y24Registered(r);
+    return `
+      <li class="bios-item" data-name="${esc(r['연예인'])}" data-i="${i}">
+        <div class="bios-head">
+          <b>${esc(r['연예인'])}</b>
+          <span class="muted small">${esc(r['직업'])}</span>
+          <span class="badge">${State.celebs.has(r['연예인']) ? (reg ? '등록됨' : '새 책') : '새 셀럽'}</span>
+          ${r['확인필요'] ? `<span class="badge draft">확인필요 · ${esc(r['확인필요'])}</span>` : ''}
+          <button type="button" class="btn small bios-reset y24-open">셀럽 열기</button>
+        </div>
+        <div style="margin-top:4px"><b>${esc(r['도서명'])}</b>
+          <span class="muted small">${esc(r['저자'])}${r['출판사'] ? ' · ' + esc(r['출판사']) : ''}</span></div>
+        <div class="small" style="margin-top:4px;white-space:pre-wrap">${esc(r['추천사'])}</div>
+        <div class="small" style="margin-top:4px">
+          <a href="${esc(r['출처'])}" target="_blank" rel="noopener noreferrer">예스24 작가파일</a>
+          · <a href="https://www.yes24.com/product/goods/${esc(r['예스24상품번호'])}" target="_blank" rel="noopener noreferrer">책 보기</a>
+          · <a href="#" class="y24-copy">추천사 복사</a>
+          ${reg ? '' : '· <a href="#" class="y24-add">+ 책 추가(메모 포함)</a>'}
+          · <a href="#" class="y24-del" style="color:#b42318">🗑 삭제</a>
+        </div>
+      </li>`;
+  }).join('') || '<li class="muted small">조건에 맞는 항목이 없습니다.</li>';
+  $('#y24More').classList.toggle('hidden', rows.length <= slice.length);
+}
+
+$('#y24List').addEventListener('click', async (e) => {
+  const li = e.target.closest('.bios-item');
+  if (!li) return;
+  const row = () => y24Visible().slice(0, _y24.shown)[Number(li.dataset.i)];
+  if (e.target.classList.contains('y24-open')) {
+    const name = li.dataset.name;
+    if (!State.celebs.has(name)) { toast('편집기에 없는 셀럽이에요', 'err'); return; }
+    y24Dlg.close();
+    selectCeleb(name);
+  } else if (e.target.classList.contains('y24-add')) {
+    e.preventDefault();
+    const r = row();
+    const name = r['연예인'];
+    let c = State.celebs.get(name);
+    if (!c) {
+      c = { name, name_en: '', img: '', books: [] };
+      State.celebs.set(name, c); State.order.push(name);
+    }
+    if (y24Registered(r)) { toast('이미 등록된 책이에요', 'err'); return; }
+    const gid = r['예스24상품번호'];
+    c.books.push({
+      title: r['도서명'], title_en: '', author: r['저자'], author_en: '',
+      publisher: r['출판사'], source: r['출처'],
+      link: gid ? `https://www.yes24.com/product/goods/${gid}` : '',
+      cover: gid ? `https://image.yes24.com/goods/${gid}/L` : '', comment: '',
+    });
+    sortBooks(c.books);
+    setDirty(true);
+    renderSidebar();
+    renderY24();
+    await saveBookMemo(name, r['도서명'], r['추천사'], r['출처']);
+    toast(`${name} · ${r['도서명']} 추가됨`, 'ok');
+  } else if (e.target.classList.contains('y24-copy')) {
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(row()['추천사']); toast('추천사를 복사했어요', 'ok'); }
+    catch { toast('복사하지 못했어요', 'err'); }
+  } else if (e.target.classList.contains('y24-del')) {
+    e.preventDefault();
+    const r = row();
+    if (!confirm(`'${r['연예인']} · ${r['도서명']}' 추천사를 목록에서 삭제할까요?\n\n삭제 기록은 data/yes24_hidden.json 에 저장되어 다음에도 나오지 않아요.`)) return;
+    const k = y24Key(r);
+    _y24.hidden.set(k, { 연예인: r['연예인'], 도서명: r['도서명'], 출처: r['출처'] });
+    renderY24();
+    setY24Status('삭제 저장 중…');
+    try {
+      await saveY24Hidden();
+      setY24Status(`${_y24.rows.length}건 · 삭제 ${_y24.hidden.size}건`);
+      toast(`${r['연예인']} · ${r['도서명']} 삭제됨`, 'ok');
+    } catch (err) {
+      _y24.hidden.delete(k);
+      setY24Status(`${_y24.rows.length}건`);
+      renderY24();
+      toast('삭제 저장 실패: ' + err.message, 'err');
+    }
+  }
+});
+$('#y24Search').addEventListener('input', () => { _y24.shown = Y24_PAGE; renderY24(); });
+$('#y24Filter').addEventListener('change', () => { _y24.shown = Y24_PAGE; renderY24(); });
+$('#y24More').addEventListener('click', () => { _y24.shown += Y24_PAGE; renderY24(); });
+$('#y24Btn').addEventListener('click', openY24Dialog);
+
 /* -------------------- Pinned ("셀럽이 최근 읽은 책") --------------------
  * 메인에 책 표지 + 셀럽 사진 카드로 고정할 (셀럽, 책) 짝 목록.
  * featured.json과 같은 이유로 data.csv와 섞지 않고 data/pinned_books.json 에 따로 저장한다.
