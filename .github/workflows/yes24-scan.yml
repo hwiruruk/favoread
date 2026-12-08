@@ -1,0 +1,50 @@
+name: Yes24 Recommend Scan
+
+# 예스24 작가파일의 '작가의 추천'(아티스트·방송인 등) 수집을 하루에 조금씩(기본 8000개 번호) 이어서 훑는다.
+# 알라딘에서 이미 찾아봤거나 기각한 이름은 뺀다. 결과는 data/yes24_recommend_new.csv (편집기 '📗 예스24 추천사').
+# 서버에 부담이 가지 않게 동시 요청 6개, 요청마다 짧게 쉰다. 사이트에는 영향 없음.
+# 상태는 data/yes24_scan_state.json 의 queue 로 관리한다. 설명은 tools/fetch_yes24_recommend.py 참고.
+
+on:
+  schedule:
+    - cron: '20 20 * * *'   # 한국 시간 새벽 5시 20분
+  workflow_dispatch:
+    inputs:
+      count:
+        description: '이번에 볼 번호 수'
+        required: false
+        default: '8000'
+
+concurrency:
+  group: yes24-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 하루치 훑기
+        run: |
+          COUNT="${{ github.event.inputs.count }}"
+          python3 tools/fetch_yes24_recommend.py --daily "${COUNT:-8000}" --threads 6
+
+      - name: 결과 커밋
+        run: |
+          if git diff --quiet -- data/yes24_scan_state.json data/yes24_scan_hits.jsonl data/yes24_recommend_new.csv && [ -z "$(git ls-files --others --exclude-standard data)" ]; then
+            echo "바뀐 게 없습니다"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/yes24_scan_state.json data/yes24_scan_hits.jsonl data/yes24_recommend_new.csv
+          git commit -m "chore: 예스24 추천사 스캔 (하루치)"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break || sleep 5; done

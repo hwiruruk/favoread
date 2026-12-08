@@ -159,6 +159,34 @@ def known_names():
 
 def scan(lo, hi, threads, hits_path):
     """작가번호 [lo,hi) 를 훑어 '추천이 있고 직업이 연예인 계열'인 새 이름만 jsonl 에 덧붙인다."""
+    scan_ids(range(lo, hi), threads, hits_path)
+    print(f"{lo}~{hi-1} 완료", file=sys.stderr)
+
+
+STATE = os.path.join(ROOT, "data", "yes24_scan_state.json")
+
+
+def daily(count, threads, hits_path, state_path=STATE):
+    """하루치: 상태 파일 queue([시작,끝) 구간 목록)의 앞에서부터 count 개 번호를 보고 커서를 옮긴다.
+    GitHub Actions(.github/workflows/yes24-scan.yml)가 매일 돌린다."""
+    st = json.load(open(state_path, encoding="utf-8"))
+    q, ids = st["queue"], []
+    while q and len(ids) < count:
+        lo, hi = q[0]
+        take = min(count - len(ids), hi - lo)
+        ids += range(lo, lo + take)
+        if lo + take >= hi: q.pop(0)
+        else: q[0][0] = lo + take
+    if not ids:
+        print("훑을 번호가 없습니다 (큐가 비었어요)", file=sys.stderr); return
+    scan_ids(ids, threads, hits_path)
+    st["scanned"] = st.get("scanned", 0) + len(ids)
+    st["updated"] = time.strftime("%Y-%m-%d")
+    json.dump(st, open(state_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{ids[0]}~{ids[-1]} {len(ids)}개 확인, 남은 구간 {q}", file=sys.stderr)
+
+
+def scan_ids(ids, threads, hits_path):
     known = known_names()
     lock = threading.Lock()
     def one(n):
@@ -170,7 +198,7 @@ def scan(lo, hi, threads, hits_path):
                    "known": norm(base_name(a["name"])) in known}
     jobs, n_hit, n_known = {}, 0, 0
     with ThreadPoolExecutor(min(threads, 8)) as ex, open(hits_path, "a", encoding="utf-8") as f:
-        for n, r in ex.map(one, range(lo, hi)):
+        for n, r in ex.map(one, ids):
             if not r: continue
             if "skip" in r:
                 jobs[r["skip"]] = jobs.get(r["skip"], 0) + 1; continue
@@ -178,7 +206,7 @@ def scan(lo, hi, threads, hits_path):
             f.write(json.dumps(r, ensure_ascii=False) + "\n"); f.flush(); n_hit += 1
             print(r["id"], r["name"], r["job"], len(r["items"]), file=sys.stderr, flush=True)
     write_new_csv(hits_path)
-    print(f"{lo}~{hi-1}: 새 이름 {n_hit}명, 이미 아는 이름 {n_known}명, 건너뛴 직업 {jobs}", file=sys.stderr)
+    print(f"새 이름 {n_hit}명, 이미 아는 이름 {n_known}명, 건너뛴 직업 {jobs}", file=sys.stderr)
 
 
 CATEGORY = BASE + "/Product/Author/CategoryAuthorList?type=region&domain=01&section={s}&pageNumber={p}&pageSize=50&order=regist"
@@ -236,6 +264,7 @@ def write_new_csv(hits=HITS, out=NEW_CSV):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--daily", type=int, default=0, help="하루치: 상태 파일 queue 앞에서 N개 번호만 훑기")
     ap.add_argument("--discover", action="store_true", help="예스24 '유명/방송인' 분류에서 새 이름 찾기 (알라딘에서 본·기각한 이름 제외)")
     ap.add_argument("--scan", help="작가번호 구간 '시작-끝'을 훑어 새 이름 찾기 (예: 348000-358000)")
     ap.add_argument("--threads", type=int, default=8)
@@ -244,6 +273,7 @@ def main():
     ap.add_argument("--out", default="yes24_recommend.csv")
     a = ap.parse_args()
     if a.discover: return discover()
+    if a.daily: return daily(a.daily, a.threads, a.hits)
     if a.scan:
         lo, hi = map(int, a.scan.split("-")); return scan(lo, hi, a.threads, a.hits)
     cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
