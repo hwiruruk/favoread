@@ -188,6 +188,8 @@ def daily(count, threads, hits_path, state_path=STATE):
 
 def scan_ids(ids, threads, hits_path):
     known = known_names()
+    have = {json.loads(l)["id"] for l in open(hits_path, encoding="utf-8")} if os.path.exists(hits_path) else set()
+    ids = [n for n in ids if str(n) not in have]   # 이미 찾은 사람은 다시 기록하지 않는다
     lock = threading.Lock()
     def one(n):
         time.sleep(0.1)
