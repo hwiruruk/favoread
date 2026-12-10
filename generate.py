@@ -3505,7 +3505,7 @@ for name, info in celebs.items():
         # 책 정보(예스24) · 출처 — 표지·제목 링크를 모르는 사람도 바로 찾게 버튼으로 둔다
         # 출처는 URL이면 링크 버튼, URL이 아닌 글이면 '출처: 글' 로 그대로 보여준다.
         source_html = ('<a class="rl-source" href="' + esc(yes24_book_url(b['title'], raw_link, b['coverUrl']))
-                       + '" rel="nofollow noopener noreferrer" target="_blank" title="예스24에서 보기">📖 책 정보 · 예스24</a>')
+                       + '" rel="nofollow noopener noreferrer" target="_blank" title="예스24에서 보기">📖 책 정보</a>')
         _src = (b['source'] or '').strip()
         if _src.startswith('http'):
             source_html += ' ' + source_button(_src, '🔗 출처', 'ko')
