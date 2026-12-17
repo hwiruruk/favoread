@@ -3024,18 +3024,31 @@ function setY24Status(msg) { $('#y24Status').textContent = msg || ''; }
 function y24Key(r) { return [r['연예인'], r['도서명'], r['출처']].join('\u0001'); }
 
 function saveY24Hidden() {
-  _y24.queue = _y24.queue.then(async () => {
-    const items = [..._y24.hidden.values()];
-    const now = new Date();
-    const pad = (x) => String(x).padStart(2, '0');
-    const doc = { _updated: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, items };
-    const last = items[items.length - 1];
-    const { sha } = await Gh.putFile({
-      content: JSON.stringify(doc, null, 2) + '\n', sha: _y24.hiddenSha, path: Y24_HIDDEN_PATH,
-      message: `예스24 추천사 삭제 — ${last['연예인']} · ${last['도서명']}`,
-    });
-    _y24.hiddenSha = sha;
-  });
+  // 앞선 저장이 실패해도 큐가 막히지 않게 이전 결과는 무시하고 이어 간다.
+  const run = async () => {
+    const write = async () => {
+      const items = [..._y24.hidden.values()];
+      const now = new Date();
+      const pad = (x) => String(x).padStart(2, '0');
+      const doc = { _updated: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, items };
+      const last = items[items.length - 1];
+      const { sha } = await Gh.putFile({
+        content: JSON.stringify(doc, null, 2) + '\n', sha: _y24.hiddenSha, path: Y24_HIDDEN_PATH,
+        message: `예스24 추천사 삭제 — ${last['연예인']} · ${last['도서명']}`,
+      });
+      _y24.hiddenSha = sha;
+    };
+    try { await write(); }
+    catch (err) {
+      if (!err.conflict) throw err;
+      // 원격 삭제 기록이 그 사이 바뀜 → 최신본을 받아 내 삭제분과 합친 뒤 한 번 더 저장
+      const hid = await Gh.getFile(Y24_HIDDEN_PATH, { allowMissing: true });
+      _y24.hiddenSha = hid.sha;
+      if (hid.content) (JSON.parse(hid.content).items || []).forEach(x => { if (!_y24.hidden.has(y24Key(x))) _y24.hidden.set(y24Key(x), x); });
+      await write();
+    }
+  };
+  _y24.queue = _y24.queue.catch(() => {}).then(run);
   return _y24.queue;
 }
 
