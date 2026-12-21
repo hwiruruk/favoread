@@ -58,6 +58,8 @@
 
 const YES24_BASE = 'https://apis.yes24.com/v1';
 const DATA4LIB_BASE = 'https://data4library.kr/api';
+// Book Stack이 Worker가 최신 코드인지 알아보는 데 쓰는 버전. /library 응답에 함께 실린다.
+const WORKER_VERSION = '2026-12-21.2';
 // 오픈 프록시 악용 방지: 아래 경로로만 전달 허용.
 const ALLOWED_PATHS = new Set(['/goods/itemList', '/goods/itemDetail']);
 const LIBRARY_PATHS = new Set(['/library/check', '/library/loan']);
@@ -159,7 +161,8 @@ function json(obj, status, request, env) {
  * ────────────────────────────────────────────────────────── */
 async function handleLibrary(url, request, env) {
   const fail = (message, status = 400, errorCode = 'LIB_BAD_REQUEST') =>
-    json({ success: false, message, data: null, errorCode }, status, request, env);
+    json({ success: false, message, data: null, errorCode, worker: WORKER_VERSION }, status, request, env);
+  const ok = data => json({ success: true, data, worker: WORKER_VERSION }, 200, request, env);
 
   if (!env.DATA4LIB_API_KEY) {
     return fail('Worker에 DATA4LIB_API_KEY가 설정되지 않았습니다. 도서관 정보나루 인증키를 Secret으로 추가하세요.', 500, 'PROXY_CONFIG');
@@ -168,12 +171,14 @@ async function handleLibrary(url, request, env) {
   const call = async (api, params) => {
     const u = new URL(`${DATA4LIB_BASE}/${api}`);
     u.search = new URLSearchParams({ authKey: env.DATA4LIB_API_KEY, format: 'json', ...params }).toString();
-    // 주의: 정보나루는 Accept: application/json 헤더를 보내면 HTTP 406을 돌려준다.
-    // format=json 파라미터만으로 JSON을 주므로 Accept 헤더는 붙이지 않는다.
-    const res = await fetch(u.toString());
-    const body = await res.json().catch(() => null);
+    // 주의: 정보나루는 Accept가 application/json·text/html이면 HTTP 406을 돌려준다.
+    // */* 일 때만 정상 응답하므로(format=json이 JSON을 정한다) 명시적으로 */*를 보낸다.
+    const res = await fetch(u.toString(), { headers: { Accept: '*/*', 'User-Agent': 'BookStack-Worker' } });
+    const text = await res.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch { /* HTML 오류 페이지 등 */ }
     const r = body && body.response;
-    if (!r) throw new Error(`정보나루 응답 오류 (HTTP ${res.status})`);
+    if (!r) throw new Error(`정보나루 응답 오류 (HTTP ${res.status}, ${res.headers.get('content-type') || '형식 모름'})`);
     if (r.error) throw new Error(`정보나루: ${r.error}`);
     return r;
   };
@@ -191,7 +196,7 @@ async function handleLibrary(url, request, env) {
           return { code, error: e.message };
         }
       }));
-      return json({ success: true, data: { results } }, 200, request, env);
+      return ok({ results });
     }
 
     // /library/check
@@ -210,7 +215,7 @@ async function handleLibrary(url, request, env) {
         docs.find(d => norm(d.bookname).includes(want)) ||
         null;
       if (!pick) {
-        return json({ success: true, data: { isbn: '', matchedTitle: '', regionCount: 0, focus: [], notFound: true } }, 200, request, env);
+        return ok({ isbn: '', matchedTitle: '', regionCount: 0, focus: [], notFound: true });
       }
       isbn = cleanIsbn(pick.isbn13);
       matchedTitle = pick.bookname || '';
@@ -229,7 +234,7 @@ async function handleLibrary(url, request, env) {
     const focus = focusName
       ? libs.filter(l => (l.address || '').includes(focusName)).map(l => ({ code: l.libCode, name: l.libName }))
       : [];
-    return json({ success: true, data: { isbn, matchedTitle, regionCount: libs.length, focus } }, 200, request, env);
+    return ok({ isbn, matchedTitle, regionCount: libs.length, focus });
   } catch (e) {
     return fail(e.message || '도서관 조회 실패', 502, 'LIB_FETCH');
   }
