@@ -59,10 +59,10 @@
 const YES24_BASE = 'https://apis.yes24.com/v1';
 const DATA4LIB_BASE = 'https://data4library.kr/api';
 // Book Stack이 Worker가 최신 코드인지 알아보는 데 쓰는 버전. /library 응답에 함께 실린다.
-const WORKER_VERSION = '2026-12-21.2';
+const WORKER_VERSION = '2026-12-21.3';
 // 오픈 프록시 악용 방지: 아래 경로로만 전달 허용.
 const ALLOWED_PATHS = new Set(['/goods/itemList', '/goods/itemDetail']);
-const LIBRARY_PATHS = new Set(['/library/check', '/library/loan']);
+const LIBRARY_PATHS = new Set(['/library/check', '/library/loan', '/ebook/kyobo']);
 
 export default {
   async fetch(request, env) {
@@ -164,6 +164,14 @@ async function handleLibrary(url, request, env) {
     json({ success: false, message, data: null, errorCode, worker: WORKER_VERSION }, status, request, env);
   const ok = data => json({ success: true, data, worker: WORKER_VERSION }, 200, request, env);
 
+  if (url.pathname === '/ebook/kyobo') {
+    try {
+      return ok(await searchKyoboEbook(url.searchParams));
+    } catch (e) {
+      return fail(e.message || '전자도서관 조회 실패', e.badRequest ? 400 : 502, e.badRequest ? 'LIB_BAD_REQUEST' : 'EBOOK_FETCH');
+    }
+  }
+
   if (!env.DATA4LIB_API_KEY) {
     return fail('Worker에 DATA4LIB_API_KEY가 설정되지 않았습니다. 도서관 정보나루 인증키를 Secret으로 추가하세요.', 500, 'PROXY_CONFIG');
   }
@@ -232,12 +240,73 @@ async function handleLibrary(url, request, env) {
       if (batch.length < 200 || libs.length >= total) break;
     }
     const focus = focusName
-      ? libs.filter(l => (l.address || '').includes(focusName)).map(l => ({ code: l.libCode, name: l.libName }))
+      ? libs.filter(l => (l.address || '').includes(focusName)).map(l => ({ code: l.libCode, name: l.libName, homepage: l.homepage || '' }))
       : [];
     return ok({ isbn, matchedTitle, regionCount: libs.length, focus });
   } catch (e) {
     return fail(e.message || '도서관 조회 실패', 502, 'LIB_FETCH');
   }
+}
+
+/* ──────────────────────────────────────────────────────────
+ * 교보 전자도서관 소장 확인
+ *
+ * GET /ebook/kyobo?site=https://ebook.guro.go.kr&title=&author=
+ *   - 교보 전자도서관(…/elibrary-front/)의 공개 검색 페이지를 읽어 결과를 정리한다.
+ *     로그인 없이 볼 수 있는 페이지만 읽고, 원문 HTML은 돌려주지 않는다.
+ *   - 응답: { total, matches: [{ title, author, type, loaned, copies, reserved }], searchUrl }
+ * ────────────────────────────────────────────────────────── */
+async function searchKyoboEbook(p) {
+  const bad = msg => Object.assign(new Error(msg), { badRequest: true });
+  let site;
+  try { site = new URL(p.get('site') || ''); } catch { throw bad('site가 올바른 주소가 아닙니다.'); }
+  if (site.protocol !== 'https:' && site.protocol !== 'http:') throw bad('site는 http(s) 주소여야 합니다.');
+  const title = (p.get('title') || '').trim();
+  const author = (p.get('author') || '').trim();
+  if (!title) throw bad('title이 필요합니다.');
+
+  const core = title.split(/\s*[:(\[]|\s+-\s+/)[0].trim() || title;
+  const searchUrl = `${site.origin}/elibrary-front/search/searchList.ink?` +
+    new URLSearchParams({ schClst: 'all', schDvsn: '000', orderByKey: '', schTxt: core }).toString();
+  const res = await fetch(searchUrl, { headers: { Accept: 'text/html,*/*', 'User-Agent': 'Mozilla/5.0 (BookStack-Worker)' } });
+  if (!res.ok) throw new Error(`전자도서관 응답 오류 (HTTP ${res.status})`);
+  const html = await res.text();
+  if (!html.includes('book_resultList') && !/검색결과/.test(html)) throw new Error('전자도서관 검색 결과를 읽지 못했습니다(로그인이 필요한 사이트일 수 있음).');
+
+  const strip = v => String(v || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  const totalM = html.match(/총\s*(?:<strong>)?\s*([\d,]+)\s*개/);
+  const total = totalM ? Number(totalM[1].replace(/,/g, '')) : 0;
+
+  const items = [];
+  const re = /<li class="tit">\s*<a[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  const blocks = [];
+  while ((m = re.exec(html))) blocks.push({ start: m.index, end: re.lastIndex, title: strip(m[1]) });
+  blocks.forEach((b, i) => {
+    const before = html.slice(blocks[i - 1] ? blocks[i - 1].end : Math.max(0, b.start - 3000), b.start);
+    const after = html.slice(b.end, blocks[i + 1] ? blocks[i + 1].start : b.end + 4000);
+    const typeM = [...before.matchAll(/<span class="small[^"]*">([^<]+)<\/span>/g)].pop();
+    const writerM = after.match(/<li class="writer">([\s\S]*?)(?:<span>|<\/li>)/);
+    const useM = after.match(/대출\s*:\s*<strong>\s*(\d+)\s*\/\s*(\d+)\s*<\/strong>[\s\S]*?예약\s*:\s*<strong>\s*(\d+)/);
+    items.push({
+      title: b.title,
+      author: writerM ? strip(writerM[1]) : '',
+      type: typeM ? strip(typeM[1]) : '',
+      loaned: useM ? Number(useM[1]) : null,
+      copies: useM ? Number(useM[2]) : null,
+      reserved: useM ? Number(useM[3]) : null,
+    });
+  });
+
+  const want = norm(core);
+  const firstAuthor = norm(author.split(/[,(]/)[0]).slice(0, 4);
+  const matches = items.filter(it => {
+    const t = norm(it.title);
+    if (!t || !want) return false;
+    if (!(t.includes(want) || want.includes(t))) return false;
+    return !firstAuthor || !it.author || norm(it.author).includes(firstAuthor) || firstAuthor.includes(norm(it.author).slice(0, 4));
+  }).slice(0, 5);
+  return { total, matches, searchUrl };
 }
 
 function cleanIsbn(v) {
