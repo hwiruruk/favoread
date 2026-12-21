@@ -15,7 +15,7 @@ API Key 자체를 편집기(브라우저)에 전혀 노출하지 않는 구조�
 내용입니다. 한쪽을 고치면 다른 쪽도 똑같이 맞춰 주세요.
 
 - 편집기가 쓰는 예스24 경로(`/goods/itemList`, `/goods/itemDetail`)는 예전과 똑같이 동작합니다.
-- Book Stack의 도서관 소장 확인용 `/library/check`, `/library/loan` 경로가 추가돼 있습니다.
+- Book Stack의 도서관 소장 확인용 `/library/check`, `/library/loan`, 전자도서관(교보) 확인용 `/ebook/kyobo` 경로가 추가돼 있습니다.
   이 기능은 Worker Secret `DATA4LIB_API_KEY`(도서관 정보나루 인증키)가 있어야 동작하고,
   없어도 예스24 경로에는 영향이 없습니다. 자세한 내용은 bookstack 저장소의 README를 보세요.
 - `ALLOWED_ORIGIN`에는 두 서비스의 출처가 모두 있어야 합니다:
