@@ -168,7 +168,9 @@ async function handleLibrary(url, request, env) {
   const call = async (api, params) => {
     const u = new URL(`${DATA4LIB_BASE}/${api}`);
     u.search = new URLSearchParams({ authKey: env.DATA4LIB_API_KEY, format: 'json', ...params }).toString();
-    const res = await fetch(u.toString(), { headers: { Accept: 'application/json' } });
+    // 주의: 정보나루는 Accept: application/json 헤더를 보내면 HTTP 406을 돌려준다.
+    // format=json 파라미터만으로 JSON을 주므로 Accept 헤더는 붙이지 않는다.
+    const res = await fetch(u.toString());
     const body = await res.json().catch(() => null);
     const r = body && body.response;
     if (!r) throw new Error(`정보나루 응답 오류 (HTTP ${res.status})`);
