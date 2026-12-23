@@ -295,18 +295,22 @@ def main():
             root = os.path.join(os.path.dirname(__file__), "..", "data.csv")
             names = sorted({r["연예인"] for r in csv.DictReader(open(root, encoding="utf-8"))})
         if a.limit: names = names[:a.limit]
-        for n in names:
-            if n not in cache:
-                ids, _ = candidates(n)
-                hits = []
-                for i in ids:
-                    r = fetch(i)
-                    if r and r["items"]:
-                        hits.append(r)
-                found = hits[0] if hits else None
-                if found: found["동명후보"] = [h["id"] for h in hits[1:]]
-                cache[n] = found or {"id": None, "items": []}
+        def lookup(n):
+            ids, _ = candidates(n)
+            hits = []
+            for i in ids:
+                r = fetch(i)
+                if r and r["items"]:
+                    hits.append(r)
+            found = hits[0] if hits else None
+            if found: found["동명후보"] = [h["id"] for h in hits[1:]]
+            return n, found or {"id": None, "items": []}
+        todo = [n for n in names if n not in cache]
+        with ThreadPoolExecutor(max(1, a.threads)) as ex:   # 이름 검색을 병렬로 (--threads, 기본 8)
+            for n, res in ex.map(lookup, todo):
+                cache[n] = res
                 json.dump(cache, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+        for n in names:
             c = cache[n]
             print(n, "->", c["id"], len(c["items"]), file=sys.stderr)
             if c["id"]: rows.append((n, c, c))
