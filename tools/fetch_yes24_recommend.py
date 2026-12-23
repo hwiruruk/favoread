@@ -137,6 +137,7 @@ def fetch(no):
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 예스24 작가파일의 직업 칸에서 연예인으로 볼 것. 문학가·인문/사회 저자 같은 일반 저자는 뺀다.
 JOBS = re.compile(r"아티스트|유명|방송|배우|가수|연예")
+HANGUL = re.compile(r"[가-힣]")   # 이름에 한글이 하나도 없으면 해외 아티스트로 보고 뺀다 (2026-12-20 요청)
 
 
 def known_names():
@@ -196,6 +197,7 @@ def scan_ids(ids, threads, hits_path):
         if not parse_list(get(RECLIST.format(n=n, p=1))): return n, None
         a = author_page(n)
         if not a or not JOBS.search(a["job"]): return n, {"skip": a and a["job"]}
+        if not HANGUL.search(a["name"]): return n, {"skip": "해외(이름에 한글 없음)"}
         return n, {"id": str(n), "name": a["name"], "job": a["job"], "items": recommendations(str(n)),
                    "known": norm(base_name(a["name"])) in known}
     jobs, n_hit, n_known = {}, 0, 0
