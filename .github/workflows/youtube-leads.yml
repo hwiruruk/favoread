@@ -1,0 +1,52 @@
+name: YouTube Leads
+
+# 매일 아침 유튜브 새 영상에서 책 이야기 후보를 모아 data/youtube_leads.csv 에 덧붙인다.
+# 저장소 Secrets 에 YOUTUBE_API_KEY 가 있어야 한다. 자세한 설명은 tools/YOUTUBE_LEADS.md.
+
+on:
+  schedule:
+    - cron: '40 21 * * *'   # 매일 06:40 KST
+  workflow_dispatch:
+    inputs:
+      days:
+        description: '며칠 전 영상까지 볼지 (처음엔 30)'
+        required: false
+        default: '3'
+
+concurrency:
+  group: youtube-leads
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 후보 모으기
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DAYS: ${{ github.event.inputs.days || '3' }}
+        run: python3 tools/scan_youtube_leads.py --days "$DAYS"
+
+      - name: Commit & push
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for f in data/youtube_leads.csv data/youtube_lead_channels.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: 유튜브 책 언급 후보 수집 [$(TZ=Asia/Seoul date +%Y-%m-%d)]"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
