@@ -75,6 +75,9 @@ def main():
             break
         b = meta[t]
         item = (info.get(t) or {}).get('itemId')
+        if not item:  # bookinfo 에 없으면 표지 URL(image.yes24.com/goods/<번호>/L)에서 뽑는다
+            m = re.search(r'image\.yes24\.com/goods/(?:detail/)?(\d+)', b.get('coverUrl') or '')
+            item = m.group(1) if m else None
         src = ''
         if item:
             try:
