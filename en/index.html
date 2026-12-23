@@ -8878,8 +8878,8 @@
         document.getElementById("celeb-more-wrap").classList.toggle("hidden", left <= 0);
       }
       var GRID_CLS = "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-8 sm:gap-y-12";
-      var LIST_CLS = "flex flex-col gap-3 max-w-2xl mx-auto w-full";
-      var CARD_LIST = ["flex-row", "items-center", "bg-white", "border-2", "border-ink", "shadow-neo-sm", "px-4", "py-3"];
+      var LIST_CLS = "grid grid-cols-2 gap-2 sm:gap-3 max-w-3xl mx-auto w-full";
+      var CARD_LIST = ["flex-row", "items-center", "bg-white", "border-2", "border-ink", "shadow-neo-sm", "px-3", "py-2.5", "min-w-0"];
       function setView(list) {
         grid.className = (list ? LIST_CLS : GRID_CLS) + (grid.classList.contains("searching") ? " searching" : "");
         cards.forEach(function (c) {
@@ -8887,6 +8887,7 @@
           c.classList.toggle("flex-col", !list);
           c.firstElementChild.classList.toggle("hidden", list);
           c.lastElementChild.classList.toggle("flex-1", list);
+          c.lastElementChild.classList.toggle("min-w-0", list);
           c.lastElementChild.classList.toggle("mt-2", !list);
         });
         sortBtn("celeb-view-grid", !list); sortBtn("celeb-view-list", list);
