@@ -2917,6 +2917,7 @@ function alaVisible() {
     if (q && !`${r['연예인']} ${r['도서명']} ${r['저자']} ${r['추천사']}`.toLowerCase().includes(q)) return false;
     if (f === 'clean') return !r['확인필요'];
     if (f === 'flag') return !!r['확인필요'];
+    if (f === 'name') return r._src === 'name';
     if (f === 'newceleb') return !State.celebs.has(r['연예인']);
     if (f === 'new') return !alaRegistered(r);
     if (f === 'registered') return alaRegistered(r);
@@ -3015,6 +3016,7 @@ $('#alaBtn').addEventListener('click', openAlaDialog);
  * tools/fetch_yes24_recommend.py 가 예스24 작가파일 '작가의 추천'에서 모은 셀럽 추천사.
  * 알라딘에서 이미 찾아봤거나 기각한 이름은 수집 단계에서 빠진다. 알라딘 창과 같은 방식으로 동작한다. */
 const Y24_PATH = 'data/yes24_recommend_new.csv';
+const Y24_REG_PATH = 'data/yes24_registered_new.csv';   // 홈페이지에 이미 있는 셀럽을 이름으로 검색해 모은 새 책
 const Y24_HIDDEN_PATH = 'data/yes24_hidden.json';   // 여기서 삭제한 추천사 기록 (재수집돼도 다시 안 나오게)
 const Y24_PAGE = 30;
 const y24Dlg = $('#y24Dialog');
@@ -3047,10 +3049,14 @@ async function openY24Dialog() {
     setY24Status('불러오는 중…');
     try {
       const { content } = await Gh.getFile(Y24_PATH, { allowMissing: true });
+      const reg = await Gh.getFile(Y24_REG_PATH, { allowMissing: true });
       const hid = await Gh.getFile(Y24_HIDDEN_PATH, { allowMissing: true });
-      if (!content) { setY24Status(''); $('#y24List').innerHTML = '<li class="muted small">아직 발행 브랜치에 data/yes24_recommend_new.csv 가 없어요. 머지 후 다시 열어 보세요.</li>'; return; }
-      _y24.rows = Papa.parse(content.replace(/^\ufeff/, ''), { header: true, skipEmptyLines: true }).data
-        .map(r => ({ ...r, '연예인': r['이름'] }));
+      if (!content && !reg.content) { setY24Status(''); $('#y24List').innerHTML = '<li class="muted small">아직 발행 브랜치에 data/yes24_recommend_new.csv 가 없어요. 머지 후 다시 열어 보세요.</li>'; return; }
+      const parse = t => t ? Papa.parse(t.replace(/^\ufeff/, ''), { header: true, skipEmptyLines: true }).data : [];
+      _y24.rows = [
+        ...parse(content).map(r => ({ ...r, '연예인': r['이름'], _src: 'scan' })),
+        ...parse(reg.content).map(r => ({ ...r, _src: 'name' })),
+      ];
       _y24.hiddenSha = hid.sha;
       _y24.hidden = new Map();
       if (hid.content) (JSON.parse(hid.content).items || []).forEach(x => _y24.hidden.set(y24Key(x), x));
