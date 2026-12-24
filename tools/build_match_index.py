@@ -27,8 +27,12 @@ def main():
     out = {}
     for t in subjects:
         g = taste._genre_of(subjects, t)
-        if g:
-            out[t] = g[0]
+        if not g:
+            continue
+        s = subjects[t]
+        # 예스24 '시/희곡' 분류 때문에 희곡이 '시'로 잡힌다. 시집 매칭에 섞이지 않게 뺀다 (사람이 정한 분야는 그대로)
+        play = any('희곡/' in x for c in s.get('cats') or [] for x in c.get('path') or [])
+        out[t] = '기타 문학' if g[0] == '시' and play and not s.get('genre_override') else g[0]
     path = os.path.join(ROOT, 'match', 'match-books.json')
     body = json.dumps({'genres': out}, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n'
     try:
