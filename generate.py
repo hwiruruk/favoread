@@ -5315,6 +5315,84 @@ musician_names = sorted((n for n, r in KO_ROLES_BY_NAME.items()
                          if r and r[0] in ('musician', 'rapper') and not is_idol(n)),
                         key=lambda x: x.lower())
 
+# ── 다독 순위 탭 (전체·아이돌·가수·배우) ────────────────────────────
+# 첫 화면과 랭킹 페이지의 '책을 많이 읽은 사람' 순위를 직업별로도 보여 준다.
+# 겸업이면 해당하는 탭 모두에 나온다. 가수는 아이돌이 아닌 가수·래퍼.
+# 예외는 data/roles.json의 rank_tabs에 적는다.
+RANK_TABS = [('all', '전체', 'All'), ('idol', '아이돌', 'Idols'),
+             ('singer', '가수', 'Singers'), ('actor', '배우', 'Actors')]
+
+
+def load_rank_overrides():
+    try:
+        with open('data/roles.json', encoding='utf-8') as f:
+            return json.load(f).get('rank_tabs') or {}
+    except Exception as e:
+        print(f"⚠️ rank_tabs 로드 실패: {e}")
+        return {}
+
+
+RANK_OVERRIDES = load_rank_overrides()
+
+
+def rank_tabs_of(name):
+    if name in RANK_OVERRIDES:
+        return RANK_OVERRIDES[name]
+    roles = KO_ROLES_BY_NAME.get(name) or []
+    tabs = []
+    if 'idol' in roles:
+        tabs.append('idol')
+    elif 'musician' in roles or 'rapper' in roles:
+        tabs.append('singer')
+    if 'actor' in roles:
+        tabs.append('actor')
+    return tabs
+
+
+def rank_top(ordered, tab, limit):
+    """이미 순서대로 놓인 이름에서 해당 탭의 앞 limit명."""
+    return [n for n in ordered if tab == 'all' or tab in rank_tabs_of(n)][:limit]
+
+
+def rank_tab_buttons(en=False):
+    return ('<div class="rank-tabs tabs" role="group" aria-label="' + ('Category' if en else '분류') + '">'
+            + ''.join('<button type="button" data-rank-tab="' + key + '" aria-pressed="' + ('true' if key == 'all' else 'false')
+                      + '"' + (' class="on"' if key == 'all' else '') + '>' + (label_en if en else label) + '</button>'
+                      for key, label, label_en in RANK_TABS)
+            + '</div>\n')
+
+
+# 정적 목록(랭킹·영문 첫 화면)의 탭 전환
+RANK_TAB_SCRIPT = (
+    '<script>document.querySelectorAll("[data-rank-tab]").forEach(function (b) {\n'
+    '  b.addEventListener("click", function () {\n'
+    '    var box = b.closest("section");\n'
+    '    box.querySelectorAll("[data-rank-tab]").forEach(function (x) {\n'
+    '      x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });\n'
+    '    box.querySelectorAll("[data-rank-panel]").forEach(function (p) {\n'
+    '      p.hidden = p.dataset.rankPanel !== b.dataset.rankTab; });\n'
+    '  });\n'
+    '});</script>\n')
+
+
+def rank_panels(render, ordered, limit, en=False):
+    return rank_tab_buttons(en) + ''.join(
+        '<div data-rank-panel="' + key + '"' + ('' if key == 'all' else ' hidden') + '>\n'
+        + render(rank_top(ordered, key, limit)) + '</div>\n'
+        for key, _label, _label_en in RANK_TABS) + RANK_TAB_SCRIPT
+
+
+# 한국어 첫 화면은 브라우저가 data.json으로 순위를 그리므로 분류만 심어 준다
+with open('index.html', 'r', encoding='utf-8') as f:
+    _idx = f.read()
+_tab_map = {n: rank_tabs_of(n) for n in sorted(celebs)}
+_idx = re.sub(r'/\* rank-tabs:start \*/.*?/\* rank-tabs:end \*/',
+              lambda m: '/* rank-tabs:start */' + json.dumps(
+                  {n: t for n, t in _tab_map.items() if t}, ensure_ascii=False,
+                  separators=(',', ':')).replace('</', '<\\/') + '/* rank-tabs:end */',
+              _idx, flags=re.S)
+write_if_changed('index.html', _idx)
+
 for _url, _path, _label, _names, _who, _example in (
     (ACTOR_HUB_URL, 'recommend/actor.html', '배우', actor_names,
      '드라마·영화 배우', '촬영장에서 읽은 책, 배역을 준비하며 읽은 책'),
@@ -6615,7 +6693,7 @@ for _i in celebs.values():
             _en_auth_name[_a] = plain_en(_b['author_en'])
 _en_top_readers = sorted(en_celeb_order,
                          key=lambda n: (-sum(1 for b in celebs[n]['books'] if b.get('title_en')),
-                                        plain_en(celebs[n]['name_en']).lower()))[:30]
+                                        plain_en(celebs[n]['name_en']).lower()))
 
 _en_rank_ld = json.dumps({
     '@context': 'https://schema.org', '@type': 'ItemList',
@@ -6670,7 +6748,7 @@ write_if_changed('en/share/ranking.html', _v2_page(
     '<a href="#authors">Top 20 authors</a></div>\n',
     [('readers', 'Longest reading lists',
       'Ranked by confirmed books. Not everyone shares what they read, so take it lightly.',
-      _v2_readers_rank(_en_top_readers)),
+      rank_panels(_v2_readers_rank, _en_top_readers, 30, en=True)),
      ('books', 'Top 30 books', 'Ranked by how many celebrities have read them.',
       _v2_book_rows([(t, bi['author'], sorted(bi['celebs'], key=lambda n: _v2_cname(n).lower()))
                      for t, bi in _en_top_books], 'celebrities')),
@@ -6774,17 +6852,20 @@ en_celeb_grid = '\n'.join(en_celeb_cards)
 # 가장 많은 책을 읽은 셀럽 18명 (데스크톱 6열 × 3줄). 한국어 메인의 '내 최애가 읽은 책'과 같은 구성.
 # 영문 책 권수 기준으로 뽑고, 같으면 영문 이름순.
 EN_TOP_READERS = 18
-en_top_cards = []
-_top = sorted(
+_top_all = sorted(
     en_celeb_pages,
     key=lambda x: (-sum(1 for b in celebs[x[2]]['books'] if b.get('title_en')), x[1].lower())
-)[:EN_TOP_READERS]
-for slug, name_en, name_ko in _top:
+)
+_top_by_ko = {x[2]: x for x in _top_all}
+
+
+def _en_top_card(name_ko):
+    slug, name_en, _ko = _top_by_ko[name_ko]
     info = celebs[name_ko]
     _titles = [b['title_en'] for b in info['books'] if b.get('title_en')]
     _n = len(_titles)
     _summary = ' · '.join(_titles[:2]) + (' & more' if _n > 2 else '')
-    en_top_cards.append(
+    return (
         '      <a href="share/' + slug + '.html" class="border-2 border-ink bg-white shadow-neo flex flex-col group overflow-hidden no-underline text-ink">\n'
         '        <div class="w-full aspect-square bg-paper-dark border-b-2 border-ink overflow-hidden">\n'
         '          <img src="' + esc(info['img']) + '" alt="' + esc(name_en) + ' profile" loading="lazy" '
@@ -6798,7 +6879,15 @@ for slug, name_en, name_ko in _top:
         '        </div>\n'
         '      </a>'
     )
-en_top_grid = '\n'.join(en_top_cards)
+
+
+def _en_top_grid(names):
+    return ('    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 md:gap-6">\n'
+            + '\n'.join(_en_top_card(n) for n in names) + '\n    </div>\n')
+
+
+en_top_panels = (rank_panels(_en_top_grid, [x[2] for x in _top_all], EN_TOP_READERS, en=True)
+                 if _top_all else '')
 
 # 셀럽 검색용: 영문명 → (slug, 영문명) 매핑. 책 검색 결과에서 '누가 읽었는지' 보여줄 때 쓴다.
 en_celeb_by_ko = {name_ko: (slug, name_en) for slug, name_en, name_ko in en_celeb_pages}
@@ -7510,10 +7599,8 @@ en_index = (
     + (('  <section id="top-readers" class="border-t-4 border-ink pt-12 md:pt-16 w-full">\n'
         '    <h2 class="text-2xl md:text-3xl font-black mb-2 word-break-keep">So many books read by my fave 😍</h2>\n'
         '    <p class="text-sm md:text-base font-bold text-muted mb-8 word-break-keep">Meet the stars with the most books on record (not everyone shares what they read, so take it as a rough guide 😅)</p>\n'
-        '    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 md:gap-6">\n'
-        + en_top_grid + '\n'
-        '    </div>\n'
-        '  </section>\n\n') if en_top_cards else '')
+        + en_top_panels +
+        '  </section>\n\n') if en_top_panels else '')
     + ('  <section id="books" class="border-t-4 border-ink pt-12 md:pt-16 w-full">\n'
        '    <h2 class="text-2xl md:text-3xl font-black mb-2 word-break-keep">Books Read by 2+ Celebrities</h2>\n'
        '    <p class="text-sm md:text-base font-bold text-muted mb-8 word-break-keep">Titles that appear across multiple reading lists (' + str(len(en_book_pages)) + ' books).</p>\n'
@@ -7675,7 +7762,7 @@ ranking_head = (
 )
 
 # 맨 위는 책을 많이 읽은 사람 순위, 이어서 책·저자·출판사.
-_rank_top_readers = sorted(celebs, key=lambda n: (-len(celebs[n]['books']), n.lower()))[:30]
+_rank_top_readers = sorted(celebs, key=lambda n: (-len(celebs[n]['books']), n.lower()))
 _rank_authors = ''.join(
     '      <li><span class="rk">' + str(i + 1) + '</span><div class="tx"><h3>'
     + (('<a href="' + esc(make_author_url(a)) + '">' + esc(a) + '</a>') if a in author_pages else esc(a))
@@ -7695,7 +7782,7 @@ write_if_changed('share/ranking.html', _v2_page(
     '<a href="#authors">저자 TOP 20</a><a href="#publishers">출판사 TOP 15</a></div>\n',
     [('readers', '책을 가장 많이 읽은 연예인 TOP 30',
       '확인된 책이 많은 순서예요. 모든 사람이 읽은 책을 인증하지는 않으니 참고만 해 주세요.',
-      _v2_readers_rank(_rank_top_readers)),
+      rank_panels(_v2_readers_rank, _rank_top_readers, 30)),
      ('books', '가장 많이 읽힌 책 TOP 30', '읽은 셀럽이 많은 순서예요.',
       _v2_book_rows([(t, bi['author'], bi['celebs']) for t, bi in top_books], '셀럽')),
      ('authors', '가장 많이 읽힌 저자 TOP 20', '횟수는 그 저자의 책이 언급된 횟수예요.',
