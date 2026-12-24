@@ -1,0 +1,44 @@
+name: Fetch KLWAVE Titles
+
+# KLWAVE 저작권 수출 목록의 원제·영문 제목을 data/klwave_titles.csv 로 받는다.
+# GitHub 웹에서 Actions → 이 워크플로 → "Run workflow" 버튼으로 돌린다.
+# 참고용 파일이라 사이트에는 영향이 없다.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: fetch-klwave
+  cancel-in-progress: false
+
+jobs:
+  klwave:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 목록 받기
+        run: python3 tools/fetch_klwave.py
+
+      - name: 커밋
+        run: |
+          git add data/klwave_titles.csv
+          if git diff --cached --quiet; then
+            echo "바뀐 내용이 없습니다."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "chore: KLWAVE 제목 목록 갱신 [$(date +%Y-%m-%d)]"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
