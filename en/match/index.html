@@ -48,6 +48,9 @@
   h1 { font-size:26px; margin:26px 0 6px; line-height:1.25; }
   .lead { margin:0 0 16px; color:var(--ink); }
   .box { border:1px solid var(--border); box-shadow: none; background:var(--bg); padding:16px; margin:16px 0; }
+  .scope { display:flex; justify-content:center; gap:6px; margin:0 0 12px; }
+  .scope button { padding:7px 20px; font:inherit; font-size:14px; font-weight:800; border:1px solid var(--border); border-radius:99px; background:var(--bg); color:var(--ink); cursor:pointer; }
+  .scope button[aria-pressed=true] { background:var(--ink); color:var(--bg); }
   .tabs { display:flex; gap:8px; margin:0 0 4px; }
   .tabs button { flex:1; padding:10px; font-size:14px; font-weight:800; border:1px solid var(--border); background:var(--bg); cursor:pointer; }
   .tabs button[aria-selected=true] { background:var(--yellow); box-shadow: none; }
@@ -143,7 +146,7 @@
   .share .btn { margin-top:0; }
   .share small { display:block; margin-top:8px; color:var(--soft); font-size:12px; min-height:16px; }
   .sharedbar { margin-top:22px; border:1px solid var(--border); background:var(--sky); padding:12px 14px; font-weight:800; font-size:14px; box-shadow: none; }
-  body.shared .tabs, body.shared #cup, body.shared #manual, body.shared .lead { display:none; }
+  body.shared .scope, body.shared .tabs, body.shared #cup, body.shared #manual, body.shared .lead { display:none; }
   .data-cta { margin-top:32px; border:1px solid var(--border); box-shadow: none; background:var(--yellow); padding:18px 16px; }
   .data-cta h2 { margin:0 0 4px; font-size:20px; line-height:1.3; }
   .data-cta p { margin:0 0 12px; font-size:13px; font-weight:700; color:var(--ink); }
@@ -179,6 +182,12 @@
 <main class="wrap">
   <h1>Which Celebrity Reads Like You?</h1>
   <p class="lead">Just pick the covers that catch your eye, 10 times. We will find the Korean celebrity whose bookshelf overlaps with yours the most.</p>
+
+  <div class="scope" id="scope" role="group" aria-label="Scope">
+    <button type="button" data-scope="all" aria-pressed="true">All</button>
+    <button type="button" data-scope="novel" aria-pressed="false">Fiction</button>
+    <button type="button" data-scope="poem" aria-pressed="false">Poetry</button>
+  </div>
 
   <div class="tabs" role="tablist">
     <button role="tab" id="tabCup" aria-selected="true">📚 Reading Taste Match</button>
@@ -252,18 +261,35 @@
   var GEN_EN = { '소설':'Fiction','에세이':'Essay','인문':'Humanities','시':'Poetry','예술':'Art','자기계발':'Self-help','만화':'Comics','어린이책':'Children','사회':'Society','과학':'Science','경제·경영':'Business','실용·생활':'Lifestyle','기타':'Other','기타 문학':'Other','여행':'Travel' };
   var ALL = 'All';
   var picked = [], pickedAuthors = [], weight = {}, isShared = false, lastShare = null;
+  var data = null, scope = 'all';
+  var SCOPE_GENRE = { novel: '소설', poem: '시' };   // match-books.json 의 분야 이름
+  // 범위별 낱말 — 화면 문구를 고른 범위에 맞춘다
+  var WORDS = { all: { one: 'book', many: 'books', taste: 'reading taste', title: 'Reads' }, novel: { one: 'novel', many: 'novels', taste: 'fiction taste', title: 'Reads Fiction' }, poem: { one: 'poetry book', many: 'poetry books', taste: 'poetry taste', title: 'Reads Poetry' } };
 
   Promise.all([
     fetch('../../data.json').then(function (r) { return r.json(); }),
     fetch('../../match/match-books.json').then(function (r) { return r.json(); }).catch(function () { return { genres: {} }; }),
     fetch('../../data/en_slugs.json').then(function (r) { return r.json(); }).catch(function () { return {}; })
   ]).then(function (res) {
-    var d = res[0]; genreOf = res[1].genres || {}; slugs = (res[2] && res[2].celeb) || {};
-    Object.keys(d.celebs).forEach(function (name) {
-      var c = d.celebs[name], keys = new Set(), auth = new Set(), byAuthor = {};
+    data = res[0]; genreOf = res[1].genres || {}; slugs = (res[2] && res[2].celeb) || {};
+    build();
+    $('cupStart').disabled = false;
+    $('cupStart').textContent = 'Start the match (' + pool.length + ' books in the pool)';
+    renderGenres(); renderGrid(true);
+    var nb = 0; celebs.forEach(function (c) { nb += c.keys.size; });
+    $('ctaCelebs').textContent = celebs.length.toLocaleString(); $('ctaBooks').textContent = nb.toLocaleString();
+    restoreShared();
+  }).catch(function () { $('out').innerHTML = '<p class="empty">Could not load the data. Please try again in a moment.</p>'; });
+
+  // 고른 범위(전체·소설·시집)의 책만으로 책·작가·연예인 색인과 후보를 만든다
+  function build() {
+    books = {}; celebs = []; authorDf = {}; authors = {};
+    Object.keys(data.celebs).forEach(function (name) {
+      var c = data.celebs[name], keys = new Set(), auth = new Set(), byAuthor = {};
       if (!c.nameEn) return;   // 영문 이름이 없는 셀럽은 영문 페이지에 노출하지 않는다
       (c.books || []).forEach(function (b) {
         var k = norm(b.title); if (!k) return;
+        if (scope !== 'all' && genreOf[b.title] !== SCOPE_GENRE[scope]) return;
         var tEn = b.title_en || b.title, aEn = b.author_en || b.author;
         keys.add(k);
         var as = splitAuthors(aEn).map(function (nm) { return { n: norm(nm), name: nm }; }).filter(function (x) { return x.n; });
@@ -276,15 +302,33 @@
       auth.forEach(function (a) { authorDf[a] = (authorDf[a] || 0) + 1; });
       celebs.push({ name: c.nameEn, img: c.imageUrl, url: slugs[name] ? '/en/share/' + slugs[name] + '.html' : null, keys: keys, authors: auth, byAuthor: byAuthor });
     });
-    // 매칭 후보: 표지가 있고 4명 이상이 읽은, 알아볼 만한 책
-    pool = Object.keys(books).map(function (k) { return books[k]; }).filter(function (b) { return b.cover && b.hasEn && b.df >= 4; });
-    $('cupStart').disabled = false;
-    $('cupStart').textContent = 'Start the match (' + pool.length + ' books in the pool)';
-    renderGenres(); renderGrid(true);
-    var nb = 0; celebs.forEach(function (c) { nb += c.keys.size; });
-    $('ctaCelebs').textContent = celebs.length.toLocaleString(); $('ctaBooks').textContent = nb.toLocaleString();
-    restoreShared();
-  }).catch(function () { $('out').innerHTML = '<p class="empty">Could not load the data. Please try again in a moment.</p>'; });
+    // 매칭 후보: 표지가 있고 4명 이상이 읽은, 알아볼 만한 책. 시집은 겹치는 책이 적어 2명 이상
+    var withCover = Object.keys(books).map(function (k) { return books[k]; }).filter(function (b) { return b.cover && b.hasEn; });
+    var min = scope === 'poem' ? 2 : 4;
+    pool = withCover.filter(function (b) { return b.df >= min; });
+    if (pool.length < MAX * 3) pool = withCover;   // 후보가 너무 적으면 한 명만 읽은 책도 낸다
+  }
+  function renderTexts() {
+    var w = WORDS[scope];
+    document.querySelector('h1').textContent = 'Which Celebrity ' + w.title + ' Like You?';
+    document.querySelector('#cupIntro b').textContent = 'Which ' + w.one + ' cover pulls you in more?';
+    document.querySelector('#cupIntro p').textContent = 'You do not need to have read them. Go with the cover and the title, and after 10 picks you will have your own ' + w.taste + '. Covers show the Korean editions.';
+    document.querySelector('#cupKing b').textContent = 'Your ' + w.taste + ' is ready!';
+    document.querySelector('label[for=q]').textContent = 'Favorite ' + w.many + ' or authors (1 to 10 in total)';
+    document.querySelector('.browse h2').textContent = w.many.charAt(0).toUpperCase() + w.many.slice(1) + ' celebrities read the most';
+    $('cupStart').textContent = 'Start the match (' + pool.length + ' ' + w.many + ' in the pool)';
+  }
+  function setScope(next) {
+    scope = next; build();
+    picked = []; pickedAuthors = []; weight = {}; gSel = ALL;
+    Array.prototype.forEach.call($('scope').children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-scope') === scope); });
+    $('gen').classList.toggle('hide', scope !== 'all');   // 소설·시집은 분야가 하나라 분야 단추를 숨긴다
+    $('out').innerHTML = ''; show('cupIntro'); clearSearch(); renderChips(); renderTexts(); renderGenres(); renderGrid(true);
+  }
+  $('scope').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-scope]');
+    if (t && data && t.getAttribute('data-scope') !== scope) setScope(t.getAttribute('data-scope'));
+  });
 
   var idf = function (df) { return Math.log((celebs.length + 1) / df) + 1; };
   var wt = function (k) { return weight[k] || 1; };
@@ -451,18 +495,20 @@
   function shareUrl() {
     var tok = picked.map(function (k) { return (weight[k] ? 'k' : 'b') + hash(k); })
       .concat(pickedAuthors.map(function (a) { return 'a' + hash(a); })).join('.');
-    return location.origin + location.pathname + '?s=' + tok + '&utm_source=match_share&utm_medium=viral';
+    return location.origin + location.pathname + '?s=' + tok + (scope === 'all' ? '' : '&g=' + scope) + '&utm_source=match_share&utm_medium=viral';
   }
   function shareBlock(top1, t1, p1) {
     lastShare = {
-      title: 'Which Celebrity Reads Like You?',
-      text: 'The celebrity who reads like me is ' + top1.c.name + '! (' + p1 + '% overlap) ' + t1.tag + '\nWho do you match? 👇',
+      title: 'Which Celebrity ' + WORDS[scope].title + ' Like You?',
+      text: 'The celebrity whose ' + WORDS[scope].taste + ' is closest to mine is ' + top1.c.name + '! (' + p1 + '% overlap) ' + t1.tag + '\nWho do you match? 👇',
       url: shareUrl()
     };
     return '<div class="box share"><button class="btn" id="shareBtn">📤 Share my result</button><small id="shareMsg">Send it to a friend and they can try it right away</small></div>';
   }
   function restoreShared() {
     var m = /[?&]s=([0-9a-z.]+)/.exec(location.search); if (!m) return;
+    var g = /[?&]g=(novel|poem)/.exec(location.search);
+    if (g) setScope(g[1]);
     var hb = {}, ha = {};
     Object.keys(books).forEach(function (k) { hb[hash(k)] = k; });
     Object.keys(authors).forEach(function (a) { ha[hash(a)] = a; });
@@ -537,7 +583,7 @@
     var top1 = rows[0], t1 = tierOf(rateOf(top1)), p1 = Math.round(rateOf(top1) * 100);
     var headline = '<div class="hl ' + t1.cls + '"><div class="hl-tag">' + t1.tag + '</div>' +
       '<div class="hl-name">' + esc(top1.c.name) + '</div>' +
-      '<div class="hl-sub">' + (isShared ? 'Your friend’s' : 'Your') + ' reading taste overlaps <b>' + p1 + '%</b> · ' + t1.line + '</div>' +
+      '<div class="hl-sub">' + (isShared ? 'Your friend’s' : 'Your') + ' ' + WORDS[scope].taste + ' overlaps <b>' + p1 + '%</b> · ' + t1.line + '</div>' +
       (n < 2 ? '<div class="hl-hint">💡 Pick 2 or more for a more accurate match</div>' : '') + '</div>';
     var card = function (r, i) {
       var why = [], m = r.shared.length + r.authHit.length, rate = rateOf(r), t = tierOf(rate);
