@@ -17,6 +17,7 @@
     한국문학번역원      English Title(Printed) 한국 문학 번역서 (library.ltikorea.or.kr)
     위키데이터          작품의 영어 이름표     위키백과 문서가 없는 한국 문학 (흰 → The White Book)
     Open Library        한국어판이 속한 작품   Goodreads처럼 여러 언어판을 한 작품으로 묶는다
+    KLWAVE              data/klwave_titles.csv 의 영문 제목. 가제일 수 있어 혼자서는 자동 승인·'확실'이 안 된다
     Open Library        후보 제목·저자의 영어판이 실제로 있는지 확인 (무료)
 
 저자 영문 이름도 같은 방식으로 모아 같은 파일의 authors 에 넣는다 (아래 '저자 영문 이름' 참고).
@@ -43,6 +44,7 @@
     --only 제목     이 제목·저자(쉼표로 여러 개)만 조회. 이미 조회했어도 다시 한다
     --author-limit N  이번에 새로 조회할 저자 수 (기본: --limit 과 같음)
     --skip-authors  저자 영문 이름은 조회하지 않는다
+    --add-klwave   조회 없이, 승인 전인 책에 KLWAVE 영문 제목을 후보로 붙인다
     --sleep SEC    요청 사이 대기 (기본 0.5초)
 
 환경변수 (없어도 돈다)
@@ -657,6 +659,61 @@ def google_books_verify(cand, author_en):
     return None
 
 
+# ── KLWAVE ──────────────────────────────────────────────────────────
+# tools/fetch_klwave.py 가 받아 둔 목록을 읽기만 한다 (여기서 사이트에 접속하지 않는다)
+KLWAVE_PATH = os.path.join(ROOT, 'data', 'klwave_titles.csv')
+KLWAVE_NOISE = re.compile(r'\s*\((?:revised edition|tentative (?:name|title))\)|\s*\[[^\]]*edition\]|\s*PROPOSAL FOR PUBLICATION', re.I)
+_klwave = None
+
+
+def klwave_en(title, author):
+    """제목이 같고 저자 이름이 KLWAVE 저자 칸에 있으면 (영문 제목, 링크)."""
+    global _klwave
+    if _klwave is None:
+        _klwave = {}
+        if os.path.exists(KLWAVE_PATH):
+            with open(KLWAVE_PATH, encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f):
+                    _klwave.setdefault(norm_ko(r['원제']), []).append(r)
+    name = norm_ko(author)
+    for r in _klwave.get(norm_ko(title), []):
+        if name and name in norm_ko(r['저자']):
+            t = ' '.join(KLWAVE_NOISE.sub('', r['영문 제목']).split()).rstrip('.')
+            if not title.endswith(','):
+                t = t.rstrip(',')
+            return t, r['링크']
+    return None, None
+
+
+def add_klwave(books, doc):
+    """승인 전(pending·none)인 책에 KLWAVE 후보를 붙인다. 상태와 사람이 정한 값은 두고 온다."""
+    added = 0
+    for key, b in books.items():
+        ent = doc['titles'].get(key)
+        if not ent or ent.get('status') == 'approved':
+            continue
+        t, url = klwave_en(b['title'], b['author'])
+        if not t or not looks_english(t):
+            continue
+        cands = ent.setdefault('candidates', [])
+        same = next((c for c in cands if norm_en(c['title']) == norm_en(t)), None)
+        if same:
+            if 'klwave' in same['sources']:
+                continue
+            same['sources'].append('klwave')
+            same['urls'].append(url)
+        else:
+            cands.append({'title': en_title_case(t), 'sources': ['klwave'],
+                          'urls': [url], 'verified': False})
+        ent['confidence'] = confidence(cands)
+        if ent.get('status') == 'pending':
+            ent['flags'] = flags_for(b, cands, bool(ent.get('checked')))
+            if not ent.get('value'):
+                ent['value'] = cands[0]['title']
+        added += 1
+    return added
+
+
 # ── 한 권 조회 ───────────────────────────────────────────────────────
 def lookup(book, ttb_key, sleep):
     """후보 목록과 조회 메모를 돌려준다. 네트워크 오류는 Transient 로 올린다."""
@@ -730,6 +787,9 @@ def lookup(book, ttb_key, sleep):
         found.append((wen, 'wikipedia', wurl))
     if wd:
         found.append((wd, 'wikidata', wd_url))
+    kl, kl_url = klwave_en(book['title'], book['author'])
+    if kl:
+        found.append((kl, 'klwave', kl_url))
 
     if orig and not looks_english(orig):
         notes.append('원제가 영어가 아님: %s' % orig)
@@ -776,7 +836,7 @@ def confidence(cands):
         return 'none'
     top = cands[0]
     # 번역원 'English Title(Printed)' 는 실제 출간된 번역서라 그 자체로 확인된 것으로 본다
-    if top['verified'] or len(top['sources']) >= 2 or 'ltikorea' in top['sources']:
+    if top['verified'] or len(set(top['sources']) - {'klwave'}) >= 2 or 'ltikorea' in top['sources']:
         return 'high'
     return 'mid'
 
@@ -1700,6 +1760,8 @@ def main():
                     help='조회 없이 data.csv 의 책을 목록에만 올린다 (검수 창에 바로 뜨게)')
     ap.add_argument('--author-limit', type=int, default=None,
                     help='이번에 새로 조회할 저자 수 (기본: --limit 과 같음, 0=무제한)')
+    ap.add_argument('--add-klwave', action='store_true',
+                    help='조회 없이, 승인 전인 책에 KLWAVE 영문 제목을 후보로 붙인다')
     ap.add_argument('--skip-authors', action='store_true', help='저자 영문 이름은 조회하지 않는다')
     ap.add_argument('--merge', nargs=2, metavar=('BASE', 'OURS'),
                     help='조회하지 않고, 이번 실행 결과(OURS)에서 BASE 와 달라진 항목만 지금 파일에 합친다')
@@ -1714,6 +1776,14 @@ def main():
     books = load_books()
     doc = load_out()
     titles = doc['titles']
+    if args.add_klwave:
+        added = add_klwave(books, doc)
+        print('KLWAVE 후보를 %d권에 붙였습니다' % added)
+        if added and not args.dry_run:
+            with open(OUT_PATH, 'w', encoding='utf-8') as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+                f.write('\n')
+        return
     # 검수에서 승인한 저자 영문 이름이 있으면 영어판 확인(Open Library 저자 검색)에 그 이름을 쓴다
     for b in books.values():
         a = (doc.get('authors') or {}).get(b['author']) or {}
@@ -1815,6 +1885,8 @@ def main():
                 if k in ent:
                     new[k] = ent[k]
         elif (cands and b['csv'] and not title_problem(b['title'], b['csv'])
+              # KLWAVE 영문 제목은 가제일 수 있어 그것만으로는 자동 승인하지 않는다
+              and (cands[0]['verified'] or cands[0]['sources'] != ['klwave'])
               and norm_en(plain(b['csv'])) == norm_en(cands[0]['title'])
               # 직역(*)이 한 출처와 우연히 같은 건 근거가 약하다 ('모순' → Contradiction)
               and (new['confidence'] == 'high' or not is_starred(b['csv']))):

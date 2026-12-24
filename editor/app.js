@@ -4026,7 +4026,7 @@ const TTL_FLAG = {
   csv_star: ['직역*', ''], csv_problem: ['문제 있는 값', 'bad'], csv_empty: ['빈 칸', ''],
   conflict: ['CSV와 다름', 'bad'], no_candidate: ['후보 없음', ''], unchecked: ['미조회', ''],
 };
-const TTL_SRC = { yes24: '예스24 원서명', aladin: '알라딘 원제', wikipedia: '위키백과', wikidata: '위키데이터', openlibrary: 'Open Library', ltikorea: '한국문학번역원(출간본)', ltikorea_title: '한국문학번역원 영문 제목' };
+const TTL_SRC = { yes24: '예스24 원서명', aladin: '알라딘 원제', wikipedia: '위키백과', wikidata: '위키데이터', openlibrary: 'Open Library', ltikorea: '한국문학번역원(출간본)', ltikorea_title: '한국문학번역원 영문 제목', klwave: 'KLWAVE(가제일 수 있음)' };
 const stripStar = (v) => String(v || '').replace(/\s*\*\s*$/, '').trim();
 const AUT_LABEL = { pending: '미검수', approved: '승인', none: '공식 표기 없음' };
 const AUT_FLAG = {
