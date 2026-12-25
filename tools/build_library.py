@@ -119,6 +119,8 @@ def find(b):
                 break
         if sum(works.values()) >= (100 if by else 1):       # 출판사 이름이 다르게 적혀 몇 곳만 나오는 책이 있다
             break
+    if not works:
+        works, q = again(t, b['a'])
     libs = set()
     for key in most(works, 8):
         page = get('search/searchResultEditonList.do', **q, ufKey=key, bibPageSize=50)
@@ -126,6 +128,31 @@ def find(b):
         for k in most(eds, 4):
             libs.update(re.findall(r"fnPopupDetail\('(\d+)'", get('search/include/searchResultHoldingLib.do', bibKey=k)))
     return sorted(libs, key=int)
+
+
+def again(t, author):
+    """제목 표기가 조금 다른 책: 함께 적힌 영어·부제를 떼고 제목만으로 찾아, 제목이 거의 같고 지은이가 맞는 것만 받는다."""
+    bare = re.sub(r'\([^)]*\)|\[[^\]]*\]|합본판|완전판|세트', ' ', t)
+    cut = re.split(r'\s*[:;|]\s*|\s*[-–]\s+', bare)
+    tries = [bare, cut[0], cut[-1]]
+    tries += [re.sub(r"[A-Za-z][A-Za-z'’.&\s-]*", ' ', x) for x in tries if re.search('[가-힣]{2}', x)]
+    who = [w for w in re.split(r'[,/;(]|\s외$', author) if len(norm(w)) > 1]
+    pairs = [(x, who) for x in tries] + [(a, [t]) for a in who]            # 자료에 제목과 지은이가 바뀌어 적힌 책도 있다
+    for kw, names in pairs:
+        kw = re.sub(r'\s+', ' ', re.sub(r'[^\w\s]', ' ', kw)).strip()
+        if len(norm(kw)) < 2:
+            continue
+        q = dict(tab='BKGM', keywordType1='title', keyword1=kw)
+        page = get('search/searchResultList.do', **q, pageSize=100)
+        out = {}
+        for key, name, rest in re.findall(r"fnEdtionList\('(\d+)'\); return false;\">(.*?)</a>(.*?)</li>", page, re.S):
+            n, name = re.search(r'<em>([\d,]+)</em>', rest), text(name)
+            close = max((difflib.SequenceMatcher(None, norm(kw), x).ratio() for x in titles(name)), default=0) >= .88
+            if n and close and any(same_author(name, w) for w in names) and not re.search('전자책|녹음|점자|전자자료|테이프', name):
+                out[key] = int(n[1].replace(',', ''))
+        if out:
+            return out, q
+    return {}, dict(tab='BKGM', keywordType1='title', keyword1=t)
 
 
 def most(counts, cap):
