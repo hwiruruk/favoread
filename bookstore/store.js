@@ -545,9 +545,9 @@ const DATA = SITE;
 const once = fn => { let p; return () => p ??= fn().catch(e => { p = null; throw e; }); };
 const getJSON = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
 const people = once(async () => {
-  const { celebs } = await getJSON(DATA + 'data.json'), readers = new Map();
-  for (const n in celebs) for (const b of celebs[n].books) { names[n] = celebs[n].nameEn; const l = readers.get(b.title) || []; if (!l.includes(n)) l.push(n); readers.set(b.title, l); }
-  return { celebs, readers };
+  const { celebs } = await getJSON(DATA + 'data.json'), readers = new Map(), all = new Map();
+  for (const n in celebs) for (const b of celebs[n].books) { names[n] = celebs[n].nameEn; if (!all.has(b.title)) all.set(b.title, { t: b.title, a: b.author || '', te: b.title_en, ae: b.author_en }); const l = readers.get(b.title) || []; if (!l.includes(n)) l.push(n); readers.set(b.title, l); }
+  return { celebs, readers, all: [...all.values()] };
 });
 const extras = once(async () => {
   const [a, b] = await Promise.all(['blurbs', 'bookinfo'].map(f => getJSON(`${DATA}data/${f}.json`).then(d => d.books).catch(() => ({}))));
@@ -966,33 +966,41 @@ async function findStars(q) {
   return Object.keys(celebs).filter(n => plain(n + '|' + (celebs[n].nameEn || '') + '|' + (celebs[n].aka || []).join('|')).includes(q)).sort((a, b) => !plain(nm(a)).startsWith(q) - !plain(nm(b)).startsWith(q) || celebs[b].books.length - celebs[a].books.length).slice(0, 12)
     .map(n => `<li><button type="button" data-who="${esc(n)}">${esc(shelfOf(nm(n)))}<small>${copies(celebs[n].books.length)}</small></button></li>`).join('');
 }
+// 위쪽 검색창: 적는 대로 바로 아래에 최애의 책장과 책을 보여 준다
+async function search() {
+  const box = $('find'), q = plain(box.value);
+  if (!q) { if (panel === 'find') closeGuide(); return; }
+  const who = await findStars(q).catch(() => '');
+  const has = b => plain([b.t, b.a, b.te, b.ae].join('|')).includes(q);
+  const here = every.filter(x => has(DB.books[x.id])).slice(0, 30), shown = new Set(here.map(x => DB.books[x.id].t));
+  // 지금 꽂혀 있지 않은 책은 읽은 사람의 책장을 불러와 보여 준다
+  const { all, readers } = await people().catch(() => ({ all: [] }));
+  const away = all.filter(b => !shown.has(b.t) && has(b)).sort((a, b) => readers.get(b.t).length - readers.get(a.t).length).slice(0, 30);
+  const hit = rows(here) + away.map(b => { const n = readers.get(b.t)[0]; return `<li><button type="button" data-who="${esc(n)}" data-t="${esc(b.t)}">${esc(tt(b))}<small>${esc(shelfOf(split(nm(n)).name))}</small></button></li>`; }).join('');
+  if (plain(box.value) !== q || document.activeElement !== box) return;
+  if (panel !== 'find') { closeGuide(); panel = 'find'; drop(); }
+  const r = box.getBoundingClientRect(), g = $('guide');
+  g.innerHTML = `<ul>${who + hit || `<li><p class="none">${tr('찾는 최애나 책이 아직 없어요.', 'No star or book found yet.')}</p></li>`}</ul>`;
+  g.classList.add('found'); g.style.left = r.left + 'px'; g.style.top = r.bottom + 8 + 'px'; g.style.width = Math.max(r.width, Math.min(340, innerWidth - 24)) + 'px';
+  g.hidden = false; g.scrollTop = 0; box.setAttribute('aria-expanded', true);
+}
 function guide(which) {
   if (panel === which) return closeGuide();
-  panel = which; drop();
+  closeGuide(); panel = which; drop();
   $('guide').hidden = false;
   $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks'); $('stamps').setAttribute('aria-expanded', which === 'book');
   if (which === 'book') return guestbook();
   if (which === 'map') {
-    const ask = tr('최애 이름, 책 제목, 작가 찾기', 'Star, book or author');
-    $('guide').innerHTML = `<h2>${tr('매장 안내', 'Store guide')}</h2><input id="find" type="search" placeholder="${ask}" aria-label="${ask}" autocomplete="off"><p class="hint">${tr(`이름을 찾으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Search a name to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
+    $('guide').innerHTML = `<h2>${tr('매장 안내', 'Store guide')}</h2><p class="hint">${tr(`위 검색창에 이름을 적으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Type a name in the search box to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
       <section id="info"><h3>${tr('이용 안내', 'How it works')}</h3><dl>${INFO.filter(([, , book]) => !book || guestOn).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <a href="${SITE}${tr('en/', '')}bookstore/${esc(location.search)}" hreflang="${tr('en', 'ko')}" lang="${tr('en', 'ko')}">${tr('Read this in English', '한국어로 보기')}</a></section>`;
-    people().catch(() => {});
-    $('find').oninput = async e => {
-      const q = plain(e.target.value), ul = $('guide').querySelector('ul');
-      $('guide').querySelector('.hint').hidden = $('info').hidden = !!q;
-      if (!q) { ul.innerHTML = stopList(); return; }
-      const hit = rows(every.filter(x => { const b = DB.books[x.id]; return plain([b.t, b.a, b.te, b.ae].join('|')).includes(q); }).slice(0, 30));
-      const who = await findStars(q).catch(() => '');
-      if ($('find') === e.target && plain(e.target.value) === q) ul.innerHTML = who + hit || '<li><p class="none">' + tr('찾는 최애나 책이 아직 없어요.', 'No star or book found yet.') + '</p></li>';
-    };
   } else {
     const list = [...marks].map(t => every.find(e => DB.books[e.id].t === t)).filter(Boolean);
     $('guide').innerHTML = `<h2>${tr('책갈피', 'Bookmarks')}</h2>${list.length ? `<ul>${rows(list)}</ul>` : `<p class="none">${tr('마음에 드는 책을 열고 책갈피를 꽂아 보세요. 이 브라우저에 모아 둘게요.', 'Open a book you like and bookmark it. Bookmarks stay in this browser.')}</p>`}`;
   }
 }
 function closeGuide() {
-  panel = ''; $('guide').hidden = true;
+  panel = ''; const g = $('guide'); g.hidden = true; g.classList.remove('found'); g.removeAttribute('style'); $('find').setAttribute('aria-expanded', false);
   $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false); $('stamps').setAttribute('aria-expanded', false);
 }
 function fetchBook(e) {                                // 그 책장까지 걸어가서 꺼낸다
@@ -1182,13 +1190,20 @@ function gestures() {
     store.set('favorbook-store-marks', [...marks]); paintMark();
   };
   $('stamps').onclick = () => guide('book');
-  $('guest').onclick = e => { e.stopPropagation(); if (panel !== 'map') guide('map'); $('find').focus(); };
+  $('guest').onclick = () => { closeGuide(); $('find').focus(); };
+  $('find').oninput = search;
+  $('find').onfocus = () => { people().catch(() => {}); search(); };
+  $('search').onsubmit = async e => {                  // 엔터는 맨 위 결과로
+    e.preventDefault(); await search();
+    if (panel === 'find') $('guide').querySelector('button')?.click();
+  };
   $('guide').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (panel === 'find') { $('find').value = ''; $('find').blur(); }
     if (b.dataset.k) stamp(b.dataset.k);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
-    if (b.dataset.who) bringStar(b.dataset.who);
+    if (b.dataset.who) bringStar(b.dataset.who, b.dataset.t);
   };
   $('sheet').addEventListener('click', e => {
     const b = e.target.closest('[data-star]'); if (!b) return;

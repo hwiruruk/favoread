@@ -217,6 +217,7 @@ def english():
         ('책방 내부. 왼쪽·오른쪽 화살표로 책장을 옮겨 다닙니다.', 'Inside the bookstore. Use the left and right arrow keys to walk between shelves.'),
         ('href="https://favorbook.co.kr/">최애의 책방<small>베타', 'href="https://favorbook.co.kr/en/" aria-label="My Bias Bookstore"><span>My Bias</span> Bookstore<small>Beta'),
         ('href="../en/bookstore/" hreflang="en">EN', 'href="../../bookstore/" hreflang="ko">한국어'),
+        ('placeholder="최애, 책, 작가 찾기"', 'placeholder="Star, book or author"'), ('aria-label="최애 이름, 책 제목, 작가 찾기"', 'aria-label="Search by star, book or author"'),
         ('>심야 책방<', '>Night<'), ('>책갈피 <b>', '>Saved <b>'), ('>매장 안내<', '>Guide<'),
         ('aria-label="책장 이동"', 'aria-label="Shelves"'), ('aria-label="이전 책장"', 'aria-label="Previous shelf"'),
         ('aria-label="다음 책장"', 'aria-label="Next shelf"'), ('>다른 최애 책장<', '>Other stars<'),
