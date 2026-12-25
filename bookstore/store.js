@@ -856,7 +856,7 @@ async function openLibrary() {
   const b = opened.o.userData.b, box = $('lib');
   $('sheet').classList.add('lending'); box.hidden = false; $('borrow').textContent = '책 소개로 돌아가기'; $('borrow').setAttribute('aria-expanded', true);
   const head = `<p class="from">${esc(b.t)}</p><h2 tabindex="-1">이 책이 있는 도서관</h2>`;
-  const tail = `<p class="credit">국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다. 같은 출판사에서 나온 책만 찾은 결과라 다른 출판사의 책은 빠져 있을 수 있어요. 지금 빌릴 수 있는지는 도서관 홈페이지에서 확인해 주세요. <a target="_blank" rel="noopener" href="${esc(libraryURL(b))}">국립중앙도서관에서 직접 검색</a></p>`;
+  const tail = `<p class="credit">국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다. 되도록 같은 출판사의 책을 찾은 결과라 다른 출판사의 책은 빠져 있을 수 있어요. 지금 빌릴 수 있는지는 도서관 홈페이지에서 확인해 주세요. <a target="_blank" rel="noopener" href="${esc(libraryURL(b))}">국립중앙도서관에서 직접 검색</a></p>`;
   box.innerHTML = `${head}<p class="none">도서관을 찾는 중이에요</p>`; box.scrollTop = 0;
   const say = t => { box.innerHTML = `${head}<p class="none">${t}</p><a class="pill y wide" target="_blank" rel="noopener" href="${esc(libraryURL(b))}">국립중앙도서관에서 검색하기</a>${tail}`; };
   let all, ids;

@@ -61,7 +61,16 @@ def titles(s):
         for w in (v, head):
             out.add(norm(w))
             out.add(norm(re.sub(r'[\s.]+(?:제?\d+[권부]?[\s,.~-]*)+$', '', w)))
-    return {x for x in out if len(x) > 1 or x == norm(s)} - {''}
+    return out - {''}
+
+
+def same_title(want, name):
+    if want & titles(name):
+        return True
+    # '이 時代의 사랑'처럼 한자로 적힌 제목은 한자 자리에 한글 한 글자가 온다고 보고 견준다
+    if not re.search('[一-龥]', name.split(' / ')[0]):
+        return False
+    return any(re.fullmatch(re.sub('0', '.', x), w) for x in titles(re.sub('[一-龥]', '0', name)) for w in want if len(re.sub('0', '', x)) > 1)
 
 
 def same_author(name, a):
@@ -79,13 +88,13 @@ def works_of(page, t, a=None):
     for key, name, rest in re.findall(r"fnEdtionList\('(\d+)'\); return false;\">(.*?)</a>(.*?)</li>", page, re.S):
         n = re.search(r'<em>([\d,]+)</em>', rest)
         name = text(name)
-        if n and want & titles(name) and not re.search('전자책|녹음|점자|전자자료|테이프', name) and (a is None or same_author(name, a)):
+        if n and same_title(want, name) and not re.search('전자책|녹음|점자|전자자료|테이프', name) and (a is None or same_author(name, a)):
             out.append((int(n[1].replace(',', '')), key))
     return out
 
 
 def find(b):
-    """책 한 권 → [도서관 번호]. 사이트에 있는 그 책(같은 출판사)만 찾고, 없을 때만 출판사를 빼고 찾는다."""
+    """책 한 권 → [도서관 번호]. 사이트에 있는 그 책(같은 출판사)을 찾고, 결과가 적을 때만 출판사를 빼고 더 찾는다."""
     t = b['t']
     a = re.sub(r'\s(?:외|편|편집|엮음|등저|저|글|지음)$', '', re.split(r'[,(/;]', b['a'])[0].strip())
     # 한 글자 이름('하퍼 리'의 '리')이 섞이면 검색이 비므로 가장 긴 낱말로 찾는다
@@ -108,7 +117,7 @@ def find(b):
             hits = re.search(r'결과\s*<span>([\d,]+)', page)
             if not hits or int(hits[1].replace(',', '')) <= n * 100 or not both and n > 1:
                 break
-        if works:
+        if sum(works.values()) >= (100 if by else 1):       # 출판사 이름이 다르게 적혀 몇 곳만 나오는 책이 있다
             break
     libs = set()
     for key in most(works, 8):
