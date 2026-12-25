@@ -222,6 +222,7 @@ def english():
         ('aria-label="다음 책장"', 'aria-label="Next shelf"'), ('>다른 최애 책장<', '>Other stars<'),
         ('창밖 풍경 고르기', 'Choose the view outside'), ('지금 책장에 꽂힌 책', 'Books on this shelf'),
         ('>도서관에서 빌리기<', '>Borrow from a library<'), ('>예스24<', '>Yes24<'), ('책 내려놓기', 'Put the book back'),
+        ('aria-label="이전 책"', 'aria-label="Previous book"'), ('aria-label="다음 책"', 'aria-label="Next book"'),
         ('<p>최애의 책방</p><span>책을 꽂는 중이에요', '<p>My Bias Bookstore</p><span>Putting the books on the shelves'),
     ]:
         assert ko in page, ko

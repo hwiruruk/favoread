@@ -69,9 +69,14 @@ header>*{pointer-events:auto}
 #tip.on{opacity:1}
 #tip small{display:block;font:500 13px var(--sans);opacity:.75}
 
+.flip{position:fixed;z-index:4;top:50%;width:48px;height:48px;margin-top:-24px;border-radius:50%;border:1px solid var(--border);background:var(--bg);font-size:18px;visibility:hidden;opacity:0;transition:opacity .3s}
+.flip:hover{border-color:var(--ink)}
+.open .flip{visibility:visible;opacity:1}
+#before{left:24px}#after{right:calc(min(420px,44vw) + 48px)}
+#sheet .from span{font-weight:500;margin-left:6px}
 #sheet{position:fixed;z-index:4;background:var(--bg);border:1px solid var(--border);display:flex;flex-direction:column;visibility:hidden;opacity:0;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s .45s;right:24px;top:24px;bottom:24px;width:min(420px,44vw);transform:translateX(40px)}
 .open #sheet{visibility:visible;opacity:1;transform:none;transition-delay:0s}
-#sheet .in{overflow-y:auto;flex:1;padding:30px 30px 20px;overscroll-behavior:contain}
+#sheet .in{touch-action:pan-y;overflow-x:hidden;overflow-y:auto;flex:1;padding:30px 30px 20px;overscroll-behavior:contain}
 .x{position:absolute;right:10px;top:10px;width:44px;height:44px;border-radius:50%;font-size:20px;line-height:1;background:var(--bg)}
 .x:hover{background:var(--hover)}
 #sheet .from{margin:0 40px 14px 0;font-size:13px;font-weight:700;color:var(--muted)}
@@ -141,6 +146,7 @@ header>*{pointer-events:auto}
 #load i::before{content:"";display:block;height:100%;width:var(--p,4%);background:var(--ink);transition:width .3s}
 @media(max-width:720px){
   .logo small,.logo span,#lang{display:none}.acts .pill{padding:0 11px;gap:4px}.acts{gap:4px}header{padding-inline:12px;gap:6px}.logo{font-size:16px;gap:6px}
+  .flip{top:25%;width:44px;height:44px}#before{left:12px}#after{right:12px}
   #sheet{inset:auto 0 0;width:auto;height:56%;border-width:1px 0 0;transform:translateY(60px)}
   #sheet .in{padding:22px 20px 16px}#sheet footer{padding:10px 20px max(14px,env(safe-area-inset-bottom))}#sheet footer .pill{padding:0 14px}
 }
@@ -169,6 +175,8 @@ header>*{pointer-events:auto}
 <div id="tip"></div>
 <section class="sr" aria-label="Books on this shelf"><ul id="list"></ul></section>
 <aside id="guide" hidden></aside>
+<button class="flip" id="before" type="button" aria-label="Previous book">←</button>
+<button class="flip" id="after" type="button" aria-label="Next book">→</button>
 <section id="sheet" role="dialog" aria-labelledby="bt">
   <div class="in"></div>
   <footer><button class="pill" id="mark" type="button"></button><button class="pill" id="borrow" type="button" aria-expanded="false">Borrow from a library</button><a class="pill y" id="buy" target="_blank" rel="noopener">Yes24</a></footer>

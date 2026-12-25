@@ -723,19 +723,46 @@ function fillSources(title) {
 }
 let opened = null;
 const marks = new Set(store.get('favorbook-store-marks', []));
-function openBook(o) {
-  if (opened) return;
+// 펼친 채로 옆 책 보기. 같은 책장의 책을 꽂힌 순서대로 넘기고, 끝에 닿으면 다음 책으로 바꿔 꽂는다
+let gone = null;                                       // 옆으로 밀려 나가는 책
+const roomFor = () => innerWidth > 720 ? innerWidth - Math.min(420, innerWidth * .44) - 24 : innerWidth;
+const groupOf = u => u.flat ? stack : u.bay;
+function placeOf(o) {                                  // 책장 전체에서 몇 번째 책인지
+  const g = groupOf(o.userData), sizes = g === stack ? DB.table.map(p => p.b.length) : g.s.pages.map(p => p.reduce((n, r) => n + r.b.length, 0));
+  const sum = l => l.reduce((a, b) => a + b, 0);
+  return { n: sum(sizes.slice(0, g.page)) + g.books.indexOf(o) + 1, all: sum(sizes), pages: sizes.length };
+}
+function turn(dir) {
+  if (!opened || !opened.to || fly) return;
+  const g = groupOf(opened.o.userData), { all, pages } = placeOf(opened.o);
+  if (all < 2) { opened.side = 0; dirty = true; return; }
+  let o = g.books[g.books.indexOf(opened.o) + dir];
+  opened.o.visible = true;
+  if (!o) {
+    if (pages > 1) swap((g.page + dir + pages) % pages);
+    o = g.books.at(dir > 0 ? 0 : -1);
+  }
+  openBook(o, dir);
+}
+function openBook(o, dir = 0) {
+  if (opened && !dir) return;
+  const before = opened, far = roomFor();
+  if (gone) { palm.remove(gone.copy); gone = null; }
+  if (before) gone = { copy: before.copy, b: before.o.userData.b, side: before.side, to: -dir * far };
   const u = o.userData, b = u.b;
   o.updateWorldMatrix(true, false);
   const copy = new T.Mesh(o.geometry, o.material);
   o.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
   drop(); dress(o).then(() => { copy.material = o.material; dirty = true; });
   palm.add(copy); o.visible = false; touch();
-  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, focus: document.activeElement };
+  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: dir ? 1 : 0, to: 1, side: dir * far, focus: before ? before.focus : document.activeElement };
+  const g = groupOf(u), i = g.books.indexOf(o), place = placeOf(o);
+  [g.books[i - 1], g.books[i + 1]].forEach(x => x && dress(x));       // 옆 책 표지를 미리 받아 둔다
+  $('before').hidden = $('after').hidden = place.all < 2;
   const bay = u.bay?.s, note = bay?.notes[u.id];
   const who = [...(bay ? [bay.full] : []), ...b.r.filter(r => r !== bay?.full)].slice(0, 10), more = b.n - who.length;
   $('sheet').firstElementChild.innerHTML = `
-    <p class="from">${bay ? esc(tr(bay.name + '의 책장에서', 'From ' + shelfOf(bay.name))) : tr('최애들이 가장 많이 읽은 책', 'Most read by the stars')}</p>
+    <p class="from">${bay ? esc(tr(bay.name + '의 책장에서', 'From ' + shelfOf(bay.name))) : tr('최애들이 가장 많이 읽은 책', 'Most read by the stars')}${place.all > 1 ? ` <span>${place.n}/${place.all}</span>` : ''}</p>
     <h2 id="bt">${esc(tt(b))}</h2>${EN && b.te && b.te !== b.t ? `
     <p class="pub"><span lang="ko">${esc(b.t)}</span>${/\*$/.test(b.te) ? ' · English title is machine-translated' : ''}</p>` : ''}
     <p class="au">${esc(au(b))}</p>
@@ -758,21 +785,22 @@ function openBook(o) {
   $('borrow').setAttribute('aria-expanded', false);
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
-  document.body.classList.add('open'); $('close').focus({ preventScroll: true });
+  document.body.classList.add('open');
+  if (!dir) $('close').focus({ preventScroll: true });
+  else if (!still) $('sheet').firstElementChild.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
 }
 function closeBook() {
   if (!opened || !opened.to) return;
   opened.to = 0; document.body.classList.remove('open');
   opened.focus?.focus?.({ preventScroll: true }); dirty = true;
 }
-function heldPose() {                                  // 화면 빈 곳 한가운데에 책을 든다
-  const wide = innerWidth > 720, { b } = opened.o.userData;
-  const panel = wide ? Math.min(420, innerWidth * .44) + 24 : 0;
+function heldPose(b = opened.o.userData.b, side = opened.side) {                                  // 화면 빈 곳 한가운데에 책을 든다
+  const wide = innerWidth > 720, panel = innerWidth - roomFor();
   const cx = wide ? (innerWidth - panel) / innerWidth - 1 : 0, cy = wide ? 0 : .5;
   const tan = Math.tan(camera.fov * Math.PI / 360), a = innerWidth / innerHeight;
   const fh = wide ? .62 : .31, fw = wide ? .62 * (innerWidth - panel) / innerWidth : .6;
   const d = Math.max(b.h / (2 * tan * fh), b.w / (2 * tan * a * fw));
-  const p = new T.Vector3(cx * d * tan * a, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
+  const p = new T.Vector3(cx * d * tan * a + side * 2 * d * tan / innerHeight, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
   const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));       // 앞표지가 화면과 나란히
   return { p, q };
 }
@@ -909,13 +937,13 @@ async function stamp(k) {
 const INFO = tr([
   ['도서관에서 빌리기 <em>준비 중</em>', '책마다 우리 동네 어느 도서관에 있는지 알려 드릴 예정이에요.'],
   ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
-  ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요.'],
+  ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
   ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
 ], [
   ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf.'],
-  ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out.'],
+  ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
   ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
   ['Bookmarks', 'Keep the books you like. They are saved only in this browser.'],
   ['Window seat', 'The view follows the season and weather in Seoul, or pick your own.'],
@@ -1027,6 +1055,13 @@ function frame(ms) {
       if (!opened.k) { opened.o.visible = true; palm.remove(opened.copy); opened = null; touch(); }
     }
   }
+  if (opened?.side && !opened.drag) {                  // 옆에서 들어오거나, 끌다 놓은 책이 제자리로
+    opened.side = still || Math.abs(opened.side) < .5 ? 0 : opened.side * Math.exp(-dt * 11); dirty = true;
+  }
+  if (gone) {
+    gone.side += (gone.to - gone.side) * (1 - Math.exp(-dt * 11)); dirty = true;
+    if (still || !opened || Math.abs(gone.to - gone.side) < 4) { palm.remove(gone.copy); gone = null; }
+  }
   fall(dt);
   if (!dirty) return;
   dirty = false;
@@ -1040,6 +1075,7 @@ function frame(ms) {
     opened.copy.position.lerpVectors(opened.p, h.p, e);
     opened.copy.quaternion.slerpQuaternions(opened.q, h.q, e);
     opened.copy.scale.x = 1 - .98 * e;                 // 다 꺼내면 두께 없이 앞표지만 남는다
+    if (gone) { const s = heldPose(gone.b, gone.side); gone.copy.position.copy(s.p); gone.copy.quaternion.copy(s.q); gone.copy.scale.x = .02; }
   }
   if (opened || !hand.idle) hand.render(palm, camera);
   hand.idle = !opened;
@@ -1091,22 +1127,37 @@ function gestures() {
     if (Math.abs(d) > 12) { wheel = ms(); go(at + Math.sign(d)); }
   }, { passive: false });
   const ms = () => performance.now();
-  // 든 책은 끌어서 돌려 보고, 빈 곳을 누르면 내려놓는다
-  const h = $('hand'); let turn = null;
-  h.addEventListener('pointerdown', e => { turn = { x: e.clientX, y: e.clientY, m: 0 }; h.setPointerCapture(e.pointerId); });
+  // 든 책은 옆으로 밀어 넘기고, 빈 곳을 누르면 내려놓는다
+  const h = $('hand'); let held = null;
+  h.addEventListener('pointerdown', e => { held = { x: e.clientX, y: e.clientY, m: 0 }; h.setPointerCapture(e.pointerId); });
   h.addEventListener('pointermove', e => {
-    if (turn) turn.m = Math.max(turn.m, Math.abs(e.clientX - turn.x), Math.abs(e.clientY - turn.y));
+    if (!held || !opened?.to) return;
+    held.m = Math.max(held.m, Math.abs(e.clientX - held.x), Math.abs(e.clientY - held.y));
+    if (held.m >= 6 && opened.k === 1) { opened.drag = true; opened.side = e.clientX - held.x; dirty = true; }
   });
   h.addEventListener('pointerup', e => {
-    if (turn && turn.m < 6 && opened) {
+    const dx = held ? e.clientX - held.x : 0;
+    if (opened) opened.drag = false;
+    if (held && held.m >= 6 && Math.abs(dx) > 45) turn(-Math.sign(dx));
+    if (held && held.m < 6 && opened) {
       mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(mouse, camera);
       if (!ray.intersectObject(opened.copy).length) closeBook();
     }
-    turn = null;
+    held = null;
   });
+  h.addEventListener('pointercancel', () => { held = null; if (opened) opened.drag = false; });
+  const text = $('sheet').firstElementChild; let from = null;       // 글 쪽을 옆으로 밀어도 넘어간다
+  text.addEventListener('touchstart', e => { from = e.touches.length === 1 && !e.target.closest('select') ? e.touches[0] : null; }, { passive: true });
+  text.addEventListener('touchend', e => {
+    if (!from) return;
+    const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY; from = null;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.8) turn(-Math.sign(dx));
+  }, { passive: true });
+  $('before').onclick = () => turn(-1); $('after').onclick = () => turn(1);
   addEventListener('keydown', e => {
     if (e.key === 'Escape') return opened ? closeBook() : closeGuide();
-    if (opened || e.target.matches('input,select')) return;
+    if (e.target.matches('input,select')) return;
+    if (opened) { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); return; }
     if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1);
   });
   $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
