@@ -7846,6 +7846,17 @@ KO_CELEB_MOVED = {
     '테오(P1하모니)': '테오(P원하모니)',
     '정은지': '정은지(에이핑크)',
 }
+# 책 제목 오타를 고치면 책 페이지 주소도 바뀐다 (옛 제목 → 새 제목)
+KO_BOOK_MOVED = {
+    '색채가 없는 다자키 쓰쿠루와 그가 순례를 떠낸 해': '색채가 없는 다자키 쓰쿠루와 그가 순례를 떠난 해',
+}
+for _old, _new in KO_BOOK_MOVED.items():
+    _nf = safe_book_filename(_new)
+    if 'share/book/' + _nf + '.html' in generated_book_paths:
+        _op = 'share/book/' + safe_book_filename(_old) + '.html'
+        write_moved_page(_op, BASE + 'share/book/' + quote(_nf, safe='') + '.html', 'ko')
+        generated_book_paths.add(_op)
+
 ko_moved_paths = set()
 for _old, _new in KO_CELEB_MOVED.items():
     if _new in celebs:
