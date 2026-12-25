@@ -167,6 +167,19 @@ curl -H "Authorization: Bearer <ADMIN_KEY>" "https://favorbook-hearts.<계정>.w
 SELECT q, SUM(n) AS n, SUM(zero) AS zero FROM searches GROUP BY q ORDER BY n DESC LIMIT 30;
 ```
 
+## 최애의 책방 방명록 (도장)
+
+책방(`/bookstore/`)의 책장마다 정해진 도장(💛 읽고 싶어요, 📖 저도 읽었어요, 👀 궁금해요, 👏 취향이 좋아요)을 찍습니다.
+글이나 이름은 받지 않으므로 관리할 댓글이 없습니다. 표를 새로 만들 필요 없이 하트 표를 같이 쓰고, 키는 `s:이름|도장|책 제목`입니다.
+운영자 하트 통계에는 도장이 섞이지 않습니다.
+
+켜는 방법: 새 [`worker.js`](./worker.js)를 **Edit code**에 붙여 넣고 **Deploy** (바인딩·변수는 그대로).
+배포하기 전에는 책방에 방명록 단추가 나오지 않습니다.
+
+```sql
+SELECT item, n FROM counts WHERE item LIKE 's:%' AND n > 0 ORDER BY n DESC LIMIT 30;
+```
+
 ## 무료 한도
 
 D1 무료 플랜은 하루 쓰기 10만 건, 읽기 500만 행입니다. 하트 한 번에 쓰기 2건이라

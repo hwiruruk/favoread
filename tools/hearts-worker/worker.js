@@ -19,6 +19,8 @@
  *   GET  /celebs  → {"counts":{"c:이름":3,...}}  하트가 1개 이상인 모든 셀럽 (1분 캐시)
  *   GET  /top?type=c|b&limit=20  → {"items":[{"key":"c:이름","n":12},...]}   (운영자 전용)
  *   GET  /admin/stats            → 합계·일별·순위·최근 기록                  (운영자 전용)
+ *   GET  /guestbook?who=이름 → {"counts":{"want":3,...},"recent":[{"k":"want","b":"책 제목","t":시각},...]}
+ *                 최애의 책방 책장 방명록. 도장은 POST /heart 에 key "s:이름|도장|책 제목"(제목은 비워도 됨)으로 찍는다.
  *   POST /view    {"path":"/share/이름.html"}  → 204   페이지 조회수 한 번 (assets/views.js가 보낸다)
  *   GET  /admin/views?days=30    → 일별 합계·페이지 순위                       (운영자 전용)
  *   POST /search  {"kind":"s","q":"카리나","hits":3}  → 204  사이트 검색창 검색어 (assets/v2/search.js가 보낸다)
@@ -65,6 +67,9 @@ export default {
       if (url.pathname === '/heart' && request.method === 'POST') {
         if (!allowed) throw new HttpError(403, 'origin not allowed');
         return json(await heart(request, env), cors);
+      }
+      if (url.pathname === '/guestbook' && request.method === 'GET') {
+        return await guestbook(url, env, cors, ctx);
       }
       if (url.pathname === '/view' && request.method === 'POST') {
         return await view(request, env, cors, allowed);
@@ -190,6 +195,40 @@ async function heart(request, env) {
   return { key, n: row ? row.n : 0, on };
 }
 
+// 책방 방명록. 이름도 글도 받지 않고 정해진 도장만 센다. 누가 찍었는지는 돌려주지 않는다.
+const STAMPS = ['want', 'read', 'ask', 'love'];
+
+async function guestbook(url, env, cors, ctx) {
+  const who = url.searchParams.get('who') || '';
+  if (!who || who.includes('|') || who.length > 80 || !(await isKnown('c:' + who))) throw new HttpError(400, 'bad who');
+  const cache = caches.default;
+  const cacheKey = new Request(new URL('/guestbook?who=' + encodeURIComponent(who), url).toString(), { method: 'GET' });
+  let res = await cache.match(cacheKey);
+  if (!res) {
+    const from = 's:' + who + '|', to = 's:' + who + '}';   // '}'는 '|' 바로 다음 글자다
+    const [sum, last] = await env.DB.batch([
+      env.DB.prepare('SELECT item, n FROM counts WHERE item >= ?1 AND item < ?2 AND n > 0').bind(from, to),
+      env.DB.prepare('SELECT item, created FROM hearts WHERE item >= ?1 AND item < ?2 ORDER BY created DESC LIMIT 20').bind(from, to),
+    ]);
+    const out = {};
+    for (const r of sum.results) { const { k } = parseStamp(r.item); out[k] = (out[k] || 0) + r.n; }
+    const recent = last.results.map(r => { const { k, b } = parseStamp(r.item); return { k, b, t: r.created }; });
+    res = new Response(JSON.stringify({ counts: out, recent }), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=20' },
+    });
+    ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  }
+  const h = new Headers(res.headers);
+  for (const [k, v] of Object.entries(cors)) h.set(k, v);
+  h.set('Cache-Control', 'no-store');
+  return new Response(res.body, { status: 200, headers: h });
+}
+
+function parseStamp(key) {
+  const [who, k, ...title] = key.slice(2).split('|');
+  return { who, k, b: title.join('|') };
+}
+
 async function top(url, env) {
   const type = url.searchParams.get('type') === 'b' ? 'b' : 'c';
   const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit'), 10) || 20, 1), 50);
@@ -211,15 +250,16 @@ async function adminStats(env) {
   const since30 = todayStart - 29 * DAY;
 
   const [sum, items, today, week, daily, topC, topB, recent] = await env.DB.batch([
-    env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT voter) AS v FROM hearts'),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM counts WHERE n > 0'),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM hearts WHERE created >= ?1').bind(todayStart),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM hearts WHERE created >= ?1').bind(todayStart - 6 * DAY),
+    env.DB.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT voter) AS v FROM hearts WHERE item NOT LIKE 's:%'"),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM counts WHERE n > 0 AND item NOT LIKE 's:%'"),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM hearts WHERE created >= ?1 AND item NOT LIKE 's:%'").bind(todayStart),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM hearts WHERE created >= ?1 AND item NOT LIKE 's:%'").bind(todayStart - 6 * DAY),
     env.DB.prepare('SELECT CAST((created + ?1) / ?2 AS INTEGER) AS d, COUNT(*) AS n FROM hearts '
-                 + 'WHERE created >= ?3 GROUP BY d ORDER BY d').bind(KST, DAY, since30),
+                 + "WHERE created >= ?3 AND item NOT LIKE 's:%' "
+                 + 'GROUP BY d ORDER BY d').bind(KST, DAY, since30),
     env.DB.prepare("SELECT item, n FROM counts WHERE item LIKE 'c:%' AND n > 0 ORDER BY n DESC LIMIT 100"),
     env.DB.prepare("SELECT item, n FROM counts WHERE item LIKE 'b:%' AND n > 0 ORDER BY n DESC LIMIT 100"),
-    env.DB.prepare('SELECT item, created FROM hearts ORDER BY created DESC LIMIT 100'),
+    env.DB.prepare("SELECT item, created FROM hearts WHERE item NOT LIKE 's:%' ORDER BY created DESC LIMIT 100"),
   ]);
 
   const byDay = new Map(daily.results.map(r => [Number(r.d), r.n]));
@@ -404,7 +444,7 @@ async function insertHeart(env, key, voter, ipHash, now) {
 // ── 검증 ───────────────────────────────────────────────────────────
 
 function validKeyFormat(k) {
-  return typeof k === 'string' && /^[cbg]:./.test(k) && k.length <= MAX_KEY_LEN;
+  return typeof k === 'string' && /^[cbgs]:./.test(k) && k.length <= MAX_KEY_LEN;
 }
 
 // 사이트의 data.json에 있는 셀럽·책만 하트를 받는다. 아무 문자열이나
@@ -415,6 +455,11 @@ let knownAt = 0;
 async function isKnown(key) {
   // 그룹 페이지 하트("g:" + 그룹 이름). 그룹 목록은 data.json에 없어 형식만 본다.
   if (key.startsWith('g:')) return true;
+  if (key.startsWith('s:')) {
+    const { who, k, b } = parseStamp(key);
+    if (!STAMPS.includes(k) || !(await isKnown('c:' + who))) return false;
+    return !b || known === null || known.has('r:' + who + '|' + b);
+  }
   if (!known || Date.now() - knownAt > KNOWN_TTL) {
     try {
       const res = await fetch(SITE + '/data.json', { cf: { cacheTtl: 600 } });
@@ -424,7 +469,10 @@ async function isKnown(key) {
       for (const [name, info] of Object.entries(data.celebs || {})) {
         set.add('c:' + name);
         for (const b of info.books || []) {
-          if (b && b.title) set.add('b:' + String(b.title).trim());
+          if (b && b.title) {
+            set.add('b:' + String(b.title).trim());
+            set.add('r:' + name + '|' + b.title);
+          }
         }
       }
       known = set;

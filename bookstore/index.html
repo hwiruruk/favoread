@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>최애의 책방</title>
+<link rel="alternate" hreflang="en" href="https://favorbook.co.kr/en/bookstore/">
+<link rel="alternate" hreflang="ko" href="https://favorbook.co.kr/bookstore/">
 <meta name="claude:search" content="걸어 다니며 책을 꺼내 보는 3D 온라인 책방 시안. 최애의 독서에 모인 책을 스타별 책장에 꽂아 두고, 책을 누르면 표지와 소개, 함께 읽은 사람들이 펼쳐진다. 흰 종이에 가는 선으로 그린 책방, 노란 포인트. 심야 책방으로 불을 낮출 수 있고, 창밖은 계절과 날씨에 따라 눈사람, 꽃, 비, 낙엽으로 바뀐다.">
 <meta name="robots" content="noindex">
 <style>
@@ -63,6 +65,10 @@ header>*{pointer-events:auto}
 #sky [aria-pressed=true]{background:var(--yellow);color:var(--on-yellow)}
 #sky p{margin:0;order:-1;font-size:13px;font-weight:700;background:var(--bg);border-radius:99px;padding:3px 12px}
 @media(min-width:1000px){#sky{left:40px;bottom:20px;width:auto;transform:none;justify-items:start}}
+#stamps{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);gap:10px;font-family:var(--serif);font-size:14px;transition:opacity .3s}
+#stamps span{font:500 13px var(--sans)}
+@media(min-width:1000px){#stamps{left:calc(50% + 204px);bottom:max(28px,env(safe-area-inset-bottom));transform:none}}
+.open #stamps{opacity:0;pointer-events:none}
 #tip{position:fixed;z-index:2;left:0;top:0;pointer-events:none;max-width:260px;background:var(--ink);color:var(--bg);font:700 14px/1.4 var(--serif);padding:7px 13px;border-radius:10px;opacity:0;transition:opacity .12s}
 #tip.on{opacity:1}
 #tip small{display:block;font:500 13px var(--sans);opacity:.75}
@@ -108,6 +114,27 @@ header>*{pointer-events:auto}
 #guide li button:hover{background:var(--hover)}
 #guide li [aria-current]{background:var(--yellow);color:var(--on-yellow)}
 #guide li small{font:500 13px var(--sans);opacity:.75;flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#guide h3{font:700 15px var(--serif);margin:18px 0 4px;padding-top:16px;border-top:1px solid var(--line)}
+#info dl{margin:0;font-size:14px;line-height:1.55;word-break:keep-all}
+#info dt{font-weight:700;margin-top:12px}
+#info dd{margin:1px 0 0;color:var(--soft)}
+#info em{font:700 12px/20px var(--sans);background:var(--yellow);color:var(--on-yellow);border-radius:99px;padding:0 8px;margin-left:4px;display:inline-block}
+#info a{display:inline-block;margin-top:10px;padding:10px 0;font-size:14px;font-weight:700;text-underline-offset:3px}
+#guide select{width:100%;height:46px;font:inherit;font-size:16px;border:1px solid var(--border);border-radius:99px;background:var(--bg);color:inherit;padding:0 14px}
+#guide label{display:block}
+.stamps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.stamps button{border:1px solid var(--border);border-radius:14px;padding:12px 6px 10px;display:grid;justify-items:center;gap:3px;font-size:14px;font-weight:700}
+.stamps button:hover{border-color:var(--ink)}
+.stamps i{font-style:normal;font-size:27px;line-height:1.2;transition:transform .2s}
+.stamps b{font-size:13px;font-weight:500;color:var(--soft)}
+.stamps [aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:var(--on-yellow)}
+.stamps [aria-pressed=true] b{color:inherit}
+.stamps [aria-pressed=true] i{transform:rotate(-10deg) scale(1.12)}
+#said:empty{display:none}
+.log li{display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.log li:last-child{border:0}
+#guide .log small{display:block;max-width:none;white-space:normal;font-family:var(--serif)}
+.log time{flex:none;font-size:13px;color:var(--soft)}
 #guide .hint{margin:0 4px 8px;font-size:13px;color:var(--muted)}
 #guide .none{margin:8px 4px;color:var(--muted)}
 #load{position:fixed;inset:0;z-index:9;background:var(--wall);display:grid;place-content:center;text-align:center;transition:opacity .7s}
@@ -117,7 +144,7 @@ header>*{pointer-events:auto}
 #load i{display:block;height:2px;width:200px;margin:22px auto 0;background:var(--line)}
 #load i::before{content:"";display:block;height:100%;width:var(--p,4%);background:var(--ink);transition:width .3s}
 @media(max-width:720px){
-  .logo small{display:none}.acts .pill{padding:0 11px;gap:4px}.acts{gap:4px}header{padding-inline:12px;gap:6px}.logo{font-size:16px;gap:6px}
+  .logo small,.logo span,#lang{display:none}.acts .pill{padding:0 11px;gap:4px}.acts{gap:4px}header{padding-inline:12px;gap:6px}.logo{font-size:16px;gap:6px}
   #sheet{inset:auto 0 0;width:auto;height:56%;border-width:1px 0 0;transform:translateY(60px)}
   #sheet .in{padding:22px 20px 16px}#sheet footer{padding:10px 20px max(14px,env(safe-area-inset-bottom))}#sheet footer .pill{padding:0 14px}
 }
@@ -130,6 +157,7 @@ header>*{pointer-events:auto}
 <header>
   <a class="logo" href="https://favorbook.co.kr/">최애의 책방<small>베타</small></a>
   <div class="acts">
+    <a class="pill" id="lang" href="../en/bookstore/" hreflang="en">EN</a>
     <button class="pill" id="night" type="button">심야 책방</button>
     <button class="pill" id="marks" type="button" aria-expanded="false">책갈피 <b>0</b></button>
     <button class="pill" id="map" type="button" aria-expanded="false">매장 안내</button>
@@ -140,6 +168,7 @@ header>*{pointer-events:auto}
   <div><strong id="where" aria-live="polite"></strong><button id="swap" type="button"></button><button id="guest" type="button" hidden>다른 최애 책장</button></div>
   <button class="ar" id="next" type="button" aria-label="다음 책장">→</button>
 </nav>
+<button class="pill" id="stamps" type="button" aria-expanded="false" hidden></button>
 <div id="sky" role="group" aria-label="창밖 풍경 고르기" hidden></div>
 <div id="tip"></div>
 <section class="sr" aria-label="지금 책장에 꽂힌 책"><ul id="list"></ul></section>

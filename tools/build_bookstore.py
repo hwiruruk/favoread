@@ -185,6 +185,55 @@ def storefront():
     out.save(os.path.join(OUT, 'storefront.webp'), quality=78, method=6)
 
 
+def english():
+    """영문판에 덧씌울 글(books-en.json)과 영문 페이지(en/bookstore/index.html)를 만든다. 그림은 한국어판과 같이 쓴다."""
+    d, celebs = load('bookstore/books.json'), load('data.json')['celebs']
+    blurbs, comments = load('data/blurbs.json')['books'], load('data/comments.json')['comments']
+    first = {}
+    for v in celebs.values():
+        for b in v['books']:
+            first.setdefault(b['title'], b)
+    tail = re.compile(r'\s*\((?:Source|출처):[^()]*\)\s*$')
+    books = []
+    for b in d['books']:
+        x = first.get(b['t']) or {}
+        books.append([x.get('title_en') or '', x.get('author_en') or '', (blurbs.get(b['t']) or {}).get('en') or ''])
+    notes = []
+    for s in d['shelves']:
+        said = {i: comments.get(s['full'] + '|' + d['books'][int(i)]['t']) or {} for i in s['notes']}
+        notes.append({i: tail.sub('', c['en']) for i, c in said.items() if c.get('status') == 'approved' and c.get('en')})
+    names = {n: celebs[n]['nameEn'] for n in {r for b in d['books'] for r in b['r']} | {s['full'] for s in d['shelves']}
+             if celebs.get(n, {}).get('nameEn')}
+    with open(os.path.join(OUT, 'books-en.json'), 'w', encoding='utf-8') as f:
+        json.dump({'books': books, 'notes': notes, 'names': dict(sorted(names.items()))}, f, ensure_ascii=False, separators=(',', ':'))
+
+    with open(os.path.join(OUT, 'index.html'), encoding='utf-8') as f:
+        page = f.read()
+    page = re.sub(r'<meta name="claude:search"[^>]*>\n', '', page)
+    page = re.sub(r'/\*.*?\*/\n?', '', page, flags=re.S)
+    for ko, en in [
+        ('<html lang="ko">', '<html lang="en">'), ('<title>최애의 책방</title>', '<title>My Bias Bookstore</title>'),
+        ('url(../assets/', 'url(../../assets/'), ('src="store.js"', 'src="../../bookstore/store.js"'),
+        ('책방 내부. 왼쪽·오른쪽 화살표로 책장을 옮겨 다닙니다.', 'Inside the bookstore. Use the left and right arrow keys to walk between shelves.'),
+        ('href="https://favorbook.co.kr/">최애의 책방<small>베타', 'href="https://favorbook.co.kr/en/" aria-label="My Bias Bookstore"><span>My Bias</span> Bookstore<small>Beta'),
+        ('href="../en/bookstore/" hreflang="en">EN', 'href="../../bookstore/" hreflang="ko">한국어'),
+        ('>심야 책방<', '>Night<'), ('>책갈피 <b>', '>Saved <b>'), ('>매장 안내<', '>Guide<'),
+        ('aria-label="책장 이동"', 'aria-label="Shelves"'), ('aria-label="이전 책장"', 'aria-label="Previous shelf"'),
+        ('aria-label="다음 책장"', 'aria-label="Next shelf"'), ('>다른 최애 책장<', '>Other stars<'),
+        ('창밖 풍경 고르기', 'Choose the view outside'), ('지금 책장에 꽂힌 책', 'Books on this shelf'),
+        ('>도서관에서 빌리기<', '>Borrow from a library<'), ('>예스24<', '>Yes24<'), ('책 내려놓기', 'Put the book back'),
+        ('<p>최애의 책방</p><span>책을 꽂는 중이에요', '<p>My Bias Bookstore</p><span>Putting the books on the shelves'),
+    ]:
+        assert ko in page, ko
+        page = page.replace(ko, en)
+    assert not re.search('[가-힣]', page.replace('>한국어<', '')), re.findall('.*[가-힣].*', page)
+    os.makedirs(os.path.join(ROOT, 'en', 'bookstore'), exist_ok=True)
+    with open(os.path.join(ROOT, 'en', 'bookstore', 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(page)
+
+
 if __name__ == '__main__':
-    main()
-    storefront()
+    if '--english' not in sys.argv:         # 글이나 페이지만 고쳤으면 --english 로 영문판만 다시 만든다
+        main()
+        storefront()
+    english()
