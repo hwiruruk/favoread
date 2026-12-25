@@ -800,11 +800,11 @@ function openBook(o, dir = 0) {
     <p class="pub"><span lang="ko">${esc(b.t)}</span>${/\*$/.test(b.te) ? ' · English title is machine-translated' : ''}</p>` : ''}
     <p class="au">${esc(au(b))}</p>
     <p class="pub">${esc([tr(b.p, ''), b.d && tr(b.d + '년', b.d), b.q && tr(b.q + '쪽', b.q + ' pages')].filter(Boolean).join(' · '))}</p>
-    <section id="lib" hidden></section>
     ${about(b) ? `<h3>${tr('어떤 책인가요', 'About the book')}</h3><p class="tx">${esc(about(b))}</p>` : ''}
     ${note ? `<h3>${esc(tr(withJosa(bay.name) + ' 이 책', bay.name + ' and this book'))}</h3><p class="tx">${esc(note.k)}</p>` : ''}
     <h3>${b.n > 1 ? tr(`이 책을 읽은 최애 ${b.n}명`, `Read by ${b.n} stars`) : tr('이 책을 읽은 최애', 'Read by')}</h3>
-    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}`;
+    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}${EN ? '' : `
+    <p class="credit">도서관 찾기는 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용합니다.</p>`}`;
   if (bay) linkPage($('sheet').querySelector('.from a'), bay.full);
   fillSources(b.t);
   if (more > 0) $('more').onclick = async e => {
@@ -816,7 +816,7 @@ function openBook(o, dir = 0) {
     } catch { btn.disabled = false; btn.textContent = tr('불러오지 못했어요. 다시 누르기', 'Could not load. Tap to retry'); }
   };
   $('sheet').firstElementChild.scrollTop = 0;
-  $('borrow').setAttribute('aria-expanded', false);
+  $('borrow').href = libraryURL(b);
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
   document.body.classList.add('open');
@@ -844,49 +844,15 @@ function paintMark() {
   $('marks').lastElementChild.textContent = marks.size;
 }
 
-/* ── 빌려 읽기: 우리 동네 도서관 (한국) ──
-   tools/build_library.py 가 전국 도서관 통합검색에서 미리 모아 둔 library/시도.json 만 읽는다.
-   그래서 인증키도, 하루 조회 한도도 없다. 대출 중인지는 도서관 홈페이지에서 확인한다. */
-const LIBRARY = false;                                  // 목록을 다 모으면 true 로 바꿔 버튼을 보인다
-const AREAS = '서울 경기 인천 부산 대구 광주 대전 울산 세종 강원 충북 충남 전북 전남 경북 경남 제주'.split(' ');
-const home = store.get('favorbook-store-area', { a: '서울', b: '' });
-const areaFile = {};
-const loadArea = a => areaFile[a] ||= fetch(`${HERE}library/${a}.json`).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(e => { delete areaFile[a]; throw e; });
-function openLibrary() {
-  const box = $('lib');
-  if (!box.hidden) { box.hidden = true; $('borrow').setAttribute('aria-expanded', false); return; }
-  const b = opened.o.userData.b;
-  box.innerHTML = `<h3>우리 동네 도서관에서 빌리기</h3>
-    <form><select id="area" aria-label="시·도">${AREAS.map(k => `<option${k === home.a ? ' selected' : ''}>${k}</option>`).join('')}</select><select id="town" aria-label="시·군·구"></select></form>
-    <div id="libs" aria-live="polite"></div>
-    <a class="src" target="_blank" rel="noopener" href="https://www.nl.go.kr/kolisnet/search/searchResultAllList.do?tab=ALL&keywordType1=title&keyword1=${encodeURIComponent(b.t)}">전국 도서관 통합검색에서 보기</a>`;
-  box.hidden = false; $('borrow').setAttribute('aria-expanded', true);
-  $('area').onchange = e => { home.a = e.target.value; home.b = ''; showLibraries(b); };
-  $('town').onchange = e => { home.b = e.target.value; showLibraries(b); };
-  box.querySelector('form').onsubmit = e => e.preventDefault();
-  showLibraries(b);
-  $('sheet').firstElementChild.scrollTo({ top: box.offsetTop - 20, behavior: still ? 'auto' : 'smooth' });
-}
-async function showLibraries(b) {
-  const box = $('libs'), town = $('town'), area = home.a;
-  store.set('favorbook-store-area', home);
-  let d;
-  try { d = await loadArea(area); } catch { if (box.isConnected) box.innerHTML = '<p>도서관 목록을 불러오지 못했어요. 아래 통합검색을 이용해 주세요.</p>'; return; }
-  if (!box.isConnected || area !== home.a) return;
-  const has = d.books[b.g || b.t], all = (has || []).map(i => d.libs[i]), count = {};
-  all.forEach(l => { count[l[1]] = (count[l[1]] || 0) + 1; });
-  const towns = [...new Set(d.libs.map(l => l[1]))].sort((x, y) => x.localeCompare(y, 'ko'));
-  if (!towns.includes(home.b)) home.b = '';
-  town.innerHTML = `<option value="">${area} 전체</option>` + towns.map(t => `<option value="${esc(t)}"${t === home.b ? ' selected' : ''}>${esc(t)}${count[t] ? ` (${count[t]})` : ''}</option>`).join('');
-  const list = all.filter(l => !home.b || l[1] === home.b), where = home.b || area;
-  const row = l => `<li><span>${esc(l[0])}${home.b ? '' : `<small>${esc(l[1])}</small>`}</span>${/^https?:/.test(l[2]) ? `<a href="${esc(l[2])}" target="_blank" rel="noopener" aria-label="${esc(l[0])} 홈페이지">홈페이지</a>` : ''}</li>`;
-  const draw = n => {
-    box.innerHTML = `<p>${!has ? '이 책은 아직 도서관 목록을 모으지 못했어요' : list.length ? `${esc(where)} 도서관 ${list.length}곳에 있어요` : all.length ? `${esc(where)}에는 없고, ${esc(area)} 전체에는 ${all.length}곳에 있어요` : `${esc(area)}에서 이 책이 있는 도서관을 찾지 못했어요`}</p>
-      ${list.length ? `<ul>${list.slice(0, n).map(row).join('')}</ul>` : ''}${list.length > n ? `<button class="pill" type="button">${list.length - n}곳 더 보기</button>` : ''}
-      <p class="eg">국립중앙도서관 통합검색 기준(${d.at.replace(/-/g, '.')}). 빠진 곳이 있을 수 있고, 지금 빌릴 수 있는지는 도서관 홈페이지에서 확인해 주세요.</p>`;
-    const more = box.querySelector('button'); if (more) more.onclick = () => draw(1e9);
-  };
-  draw(8);
+/* ── 도서관에서 찾기 (한국) ──
+   국립중앙도서관 국가자료종합목록(KOLIS-NET)에서 책 이름과 지은이로 검색한 화면을 연다.
+   부제와 괄호 말, 두 번째 지은이까지 넣으면 결과가 비기 쉬워서 덜어 내고, 지은이는 가장 긴 낱말만 쓴다('하퍼 리' → '하퍼'). */
+function libraryURL(b) {
+  const title = b.t.split(/\s*[:;]\s*/)[0].replace(/\([^)]*\)|\[[^\]]*\]|초판본|세트/g, ' ').replace(/\s+/g, ' ').trim() || b.t;
+  const who = (b.a || '').split(/[,(/;]/)[0].trim().replace(/\s(?:외|편|편집|엮음|등저|저|글|지음)$/, '');
+  const word = /^편집[부국]$/.test(who) ? '' : who.split(/[\s.·]+/).reduce((x, y) => y.length > x.length ? y : x, '');
+  const q = { tab: 'ALL', keywordType1: 'title', keyword1: title, ...(word && { operator1: 'AND', keywordType2: 'author', keyword2: word }) };
+  return 'https://www.nl.go.kr/kolisnet/search/searchResultAllList.do?' + new URLSearchParams(q);
 }
 
 /* ── 방명록: 책장마다 도장을 찍는다 ──
@@ -969,10 +935,10 @@ async function stamp(k) {
 
 /* ── 매장 안내 · 책갈피 ── */
 const INFO = tr([
-  ['도서관에서 빌리기 <em>준비 중</em>', '책마다 우리 동네 어느 도서관에 있는지 알려 드릴 예정이에요.'],
   ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
   ['독서 기록 보기', '책장 이름을 누르면 최애의 독서에 있는 그 사람의 페이지로 가요.'],
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
+  ['도서관에서 찾기', '책을 펼치고 누르면 그 책이 있는 전국의 도서관을 찾아볼 수 있어요. 국립중앙도서관의 국가자료종합목록(KOLIS-NET) 검색을 이용해요.'],
   ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
@@ -1218,8 +1184,7 @@ function gestures() {
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
-  $('borrow').hidden = !LIBRARY;
-  $('borrow').onclick = () => opened && openLibrary();
+  $('borrow').hidden = EN;                               // 한국 도서관 검색이라 한국어판에만 둔다
   if (EN) $('buy').textContent = 'Book info (Yes24, Korean)';
   $('mark').onclick = () => {
     if (!opened) return;

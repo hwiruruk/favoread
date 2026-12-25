@@ -222,7 +222,7 @@ def english():
         ('aria-label="책장 이동"', 'aria-label="Shelves"'), ('aria-label="이전 책장"', 'aria-label="Previous shelf"'),
         ('aria-label="다음 책장"', 'aria-label="Next shelf"'), ('>독서 기록 보기<', '>Reading list<'), ('>다른 최애 책장<', '>Other stars<'),
         ('창밖 풍경 고르기', 'Choose the view outside'), ('지금 책장에 꽂힌 책', 'Books on this shelf'),
-        ('>도서관에서 빌리기<', '>Borrow from a library<'), ('>도서 정보(예스24)<', '>Book info (Yes24, Korean)<'), ('책 내려놓기', 'Put the book back'),
+        ('>도서관에서 찾기<', '>Find in a library<'), ('>도서 정보(예스24)<', '>Book info (Yes24, Korean)<'), ('책 내려놓기', 'Put the book back'),
         ('aria-label="이전 책"', 'aria-label="Previous book"'), ('aria-label="다음 책"', 'aria-label="Next book"'),
         ('<p>최애의 책방</p><span>책을 꽂는 중이에요', '<p>My Bias Bookstore</p><span>Putting the books on the shelves'),
     ]:
