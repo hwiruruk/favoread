@@ -22,12 +22,11 @@ const ease = t => t < .5 ? 4 * t ** 3 : 1 - ((-2 * t + 2) ** 3) / 2;
 const KEY = 'favorbook-theme';
 let night = false;
 try { night = localStorage.getItem(KEY) === 'dark'; } catch {}
-const PALETTE = {
-  day:   { wall: '#fbfaf6', floor: '#f3f0e7', wood: '#ffffff', back: '#efece2', line: '#2a2925', table: '#ffffff', hemi: 2.62, sun: .95, lamp: 0 },
-  night: { wall: '#1b1916', floor: '#151310', wood: '#2a2722', back: '#1f1c18', line: '#8d8676', table: '#2f2b25', hemi: 1, sun: 0, lamp: 1 },
-};
+// 밤에도 벽과 가구의 색은 그대로 두고 빛만 바꾼다. 불을 끄고 등불만 켜 둔 심야 서점.
+const PAINT = { wall: '#fbfaf6', floor: '#f3f0e7', wood: '#ffffff', back: '#efece2', table: '#ffffff', line: '#2a2925', faint: '#2a2925' };
 
 /* ── 장면 ── */
+const L = -4.1, R = 3.75, B = -.36, F = 9, H = 3.9, W = 1.46, D = .34;      // 가게와 책장 치수(m)
 const renderer = new T.WebGLRenderer({ canvas: $('room'), antialias: true, preserveDrawingBuffer: true });
 const hand = new T.WebGLRenderer({ canvas: $('hand'), antialias: true, alpha: true, preserveDrawingBuffer: true });
 for (const r of [renderer, hand]) r.toneMapping = T.NoToneMapping;
@@ -51,9 +50,13 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 22 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .012;
 scene.add(hemi, sun, sun.target);
-const lamps = [[-2.2, 2.2, 1.7], [.9, 2.2, 1.7], [1.9, 2.2, 2.2], [-.1, 1.95, 3.9]].map(p => {
-  const l = new T.PointLight('#ffdf9e', 0, 7, 1.6);
-  l.position.set(...p); scene.add(l); return l;
+const lamps = [
+  [-2.72, 2.5, .95, 1.7], [-1.16, 2.5, .95, 1.7], [.4, 2.5, .95, 1.7], [1.96, 2.5, .95, 1.7],   // 책장 등
+  [R - D - .95, 2.5, 2.1, 3], [-.1, 2.35, 3.8, 5.2],                                             // 옆 책장, 매대 위 전등
+  [L - .45, 1.9, 3.1, 1.5],                                                                      // 창밖으로 새어 나가는 불빛
+].map(([x, y, z, k]) => {
+  const l = new T.PointLight('#ffc877', 0, 6, 1.7);
+  l.position.set(x, y, z); l.userData.k = k; scene.add(l); return l;
 });
 const palmLight = new T.DirectionalLight('#ffffff', 1.1), palmFill = new T.AmbientLight('#ffffff', 2.3);
 palmLight.position.set(-1, 1.5, 2);
@@ -75,17 +78,16 @@ function lines(parent, pts, m = mat.line) {
   const l = new T.LineSegments(g, m); parent.add(l); return l;
 }
 
-/* 글자판. 밝게/어둡게가 바뀌면 다시 그린다 */
+/* 글자판 */
 const signs = [];
 function sign(parent, w, h, x, y, z, draw, transparent) {
   const c = document.createElement('canvas'), px = 560;
   c.width = w * px; c.height = h * px;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: !!transparent }));
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: tex, transparent: !!transparent }));
   m.position.set(x, y, z); parent.add(m);
   signs.push(() => {
-    const g = c.getContext('2d'), p = night
-      ? { bg: '#131210', ink: '#f3f0e8', soft: '#b9b3a5' } : { bg: '#ffffff', ink: '#111111', soft: '#555555' };
+    const g = c.getContext('2d'), p = { bg: '#ffffff', ink: '#111111', soft: '#555555' };
     g.setTransform(px, 0, 0, px, 0, 0);
     g.clearRect(0, 0, w, h);
     if (!transparent) { g.fillStyle = p.bg; g.fillRect(0, 0, w, h); }
@@ -106,12 +108,29 @@ function text(g, s, x, y, size, { font = '"KoPubWorld Batang"', weight = 700, co
 }
 
 /* ── 가게 짓기 ── */
-const L = -4.1, R = 3.75, B = -.36, F = 9, H = 3.9;
 const shop = new T.Group(); scene.add(shop);
+// 등불 둘레의 번짐. 밤에만 보인다
+const halo = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), a = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  a.addColorStop(0, 'rgba(255,214,130,.75)'); a.addColorStop(.3, 'rgba(255,196,100,.25)'); a.addColorStop(1, 'rgba(255,190,90,0)');
+  g.fillStyle = a; g.fillRect(0, 0, 128, 128);
+  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+  return new T.SpriteMaterial({ map, blending: T.AdditiveBlending, depthWrite: false, transparent: true });
+})();
+const glows = [];
+function glow(parent, x, y, z, size) {
+  const o = new T.Sprite(halo); o.position.set(x, y, z); o.scale.setScalar(size);
+  o.raycast = () => {}; parent.add(o); glows.push(o);
+}
 function buildRoom() {
   slab(shop, mat.floor, R - L, .1, F - B, (L + R) / 2, -.05, (F + B) / 2, { cast: false });
   slab(shop, mat.wall, R - L, H, .1, (L + R) / 2, H / 2, B - .05, { cast: false });
   slab(shop, mat.wall, .1, H, F - B, R + .05, H / 2, (F + B) / 2, { cast: false });
+  // 천장 쪽 높은 벽(햇빛은 막지 않는다)
+  slab(shop, mat.wall, R - L, 4, .1, (L + R) / 2, H + 2, B - .05, { cast: false, line: null });
+  slab(shop, mat.wall, .1, 4, F - B, R + .05, H + 2, (F + B) / 2, { cast: false, line: null });
+  slab(shop, mat.wall, .12, 4, F - B, L, H + 2, (F + B) / 2, { cast: false, line: null });
   const planks = [];                                   // 마룻널
   for (let i = 1, x = L; (x += .42) < R; i++) {
     planks.push(x, .002, B, x, .002, F);
@@ -123,17 +142,6 @@ function buildRoom() {
   slab(shop, mat.wall, .12, .45, F - B, L, H - .225, (F + B) / 2);
   for (let z = B + .25; z < F; z += 1.45) slab(shop, mat.wood, .09, H - .95, .07, L, .5 + (H - .95) / 2, z);
   slab(shop, mat.wood, .06, .05, F - B, L, 2.45, (F + B) / 2);
-  // 창밖 나무 (선화)
-  const tree = [];
-  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const branch = (y, z, a, len, n) => {
-    const y2 = y + Math.cos(a) * len, z2 = z + Math.sin(a) * len;
-    tree.push(L - 1.4, y, z, L - 1.4, y2, z2);
-    if (n) for (const s of [-1, 1]) branch(y2, z2, a + s * (.25 + rnd() * .4), len * (.68 + rnd() * .16), n - 1);
-    else for (let i = 0; i < 5; i++) { const b = rnd() * 6.3, r = .05 + rnd() * .06; tree.push(L - 1.4, y2, z2, L - 1.4, y2 + Math.cos(b) * r, z2 + Math.sin(b) * r); }
-  };
-  for (const z of [.4, 2.9, 5.2]) branch(-.2, z, (rnd() - .5) * .2, 1.25, 6);
-  lines(shop, tree, new T.LineBasicMaterial({ color: '#9b9684', transparent: true, opacity: .6 }));
   // 벽 간판
   sign(shop, 2.6, .62, -.8, 3.32, B + .02, (g, w, h, p) => {
     const tw = text(g, '최애의 서점', w / 2 + .12, h / 2, .36, { weight: 500, color: p.ink });
@@ -146,6 +154,7 @@ function buildRoom() {
     shade.position.set(x, 2.62, 3.75); shop.add(shade);
     const e = new T.LineSegments(new T.EdgesGeometry(shade.geometry, 40), mat.line); e.position.copy(shade.position); shop.add(e);
     lines(shop, [x, 2.71, 3.75, x, 6, 3.75]);
+    glow(shop, x, 2.5, 3.75, 1.5);
   }
   // 창가 긴 의자와 노란 방석
   slab(shop, mat.wood, .5, .06, 1.7, L + .5, .43, 1.5);
@@ -168,8 +177,213 @@ function buildTable() {
   });
 }
 
+const stops = [], WINDOW = 7;                          // 0 매대, 1~6 책장, 7 창가
+
+/* ── 창밖 풍경: 계절은 달력, 날씨는 서울의 지금 날씨를 따른다 ── */
+const SEASON = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' };
+const WEATHER = { clear: '맑음', cloud: '흐림', rain: '비', snow: '눈' };
+const monthSeason = () => ['winter', 'spring', 'summer', 'autumn'][Math.floor((new Date().getMonth() + 1) % 12 / 3)];
+let live = null, picked = {};
+const scenery = {};
+function setScenery() {
+  const season = picked.season ?? monthSeason();
+  scenery.season = season;
+  scenery.weather = picked.weather ?? live ?? (season === 'winter' ? 'snow' : 'clear');
+  if (stops.length) { paint(); paintSky(); }
+}
+const sceneName = () => `${SEASON[scenery.season]} · ${WEATHER[scenery.weather]}`;
+async function liveWeather() {                         // 못 받아 오면 계절에 맞는 기본 날씨로 둔다
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.57&longitude=126.98&current=weather_code', { signal: AbortSignal.timeout(5000) });
+    const c = (await r.json()).current.weather_code;
+    live = c < 3 ? 'clear' : c < 50 ? 'cloud' : c >= 71 && c <= 77 || c === 85 || c === 86 ? 'snow' : 'rain';
+    setScenery();
+  } catch {}
+}
+function paintSky() {
+  const own = Object.keys(picked).length, chip = (k, v, t, on) => `<button type="button" data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
+  $('sky').innerHTML = `<div>${chip('now', 1, '지금', !own)}${Object.entries(SEASON).map(([k, t]) => chip('season', k, t, scenery.season === k)).join('')}</div>
+    <div>${Object.entries(WEATHER).map(([k, t]) => chip('weather', k, t, scenery.weather === k)).join('')}</div>
+    <p>${own ? '골라 본 풍경' : live ? '서울의 지금 날씨' : '계절에 맞춘 풍경'}</p>`;
+}
+const outside = new T.Group();
+const ball = new T.SphereGeometry(1, 24, 16), hull = new T.MeshBasicMaterial({ color: '#2a2925', side: T.BackSide });
+const paints = new Map();
+const flat = c => paints.get(c) ?? (paints.set(c, new T.MeshLambertMaterial({ color: c })), paints.get(c));
+// 둥근 것: 조금 큰 검은 껍질을 뒤집어 씌워 펜 선처럼 보이게 한다
+function round(c, x, y, z, rx, ry = rx, rz = rx, geo = ball, turn) {
+  for (const [m, e] of [[flat(c), 0], [hull, .009]]) {
+    const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(rx + e, ry + e, rz + e);
+    if (turn) o.rotation.set(...turn);
+    outside.add(o);
+  }
+}
+const cyl = new T.CylinderGeometry(1, 1, 1, 24), cone = new T.ConeGeometry(1, 1, 16);
+let drops = null;
+function buildScenery() {
+  outside.traverse(o => { if (o.userData.own) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } });
+  outside.clear(); drops = null;
+  const { season, weather } = scenery, white = season === 'winter' || weather === 'snow';
+  let seed = 11; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
+  const own = o => { o.userData.own = true; outside.add(o); return o; };
+  skyBoard(own, rnd);
+  const ground = own(new T.Mesh(new T.PlaneGeometry(12, 44), new T.MeshLambertMaterial({ color: white ? '#ffffff' : { spring: '#dbe8b8', summer: '#b9d68c', autumn: '#ecd8a8' }[season] })));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(L - 6.1, -.02, 6.2);
+  // 건너편 집들
+  [[-13.6, 2.7, 2.2], [-10.6, 2, 2.4], [-7.5, 2.6, 2.1], [-4.4, 1.9, 2.6], [-1.2, 3, 1.9], [1.6, 2.2, 2.3], [4.6, 2.8, 2.2], [7.6, 2, 2.6], [10.6, 2.9, 2.2]].forEach(([z, h, w], i) => {
+    const x = L - 8.2;
+    slab(outside, flat(['#f7efe0', '#f3e3d6', '#e9ebe4'][i % 3]), 1.4, h, w, x, h / 2, z, { cast: false });
+    slab(outside, flat(white ? '#ffffff' : ['#d98b6a', '#8fa0a8', '#c9a45e'][i % 3]), 1.6, .16, w + .2, x, h + .08, z, { cast: false });
+    for (let y = .75; y < h - .3; y += .75) for (const dz of [-.5, .5]) {
+      const lit = night && (i * 7 + y * 4 + dz * 6 | 0) % 3;
+      const m = lit ? glass : flat(night ? '#7d86a8' : '#cfdde2');
+      slab(outside, m, .04, .4, .36, x + .71, y, z + dz * w * .5, { cast: false });
+    }
+  });
+  // 나무: 갈래마다 가늘어지는 가지, 끝에는 계절의 잎이나 꽃
+  const pos = [], col = [], tri = (c, ...p) => { pos.push(...p); const k = new T.Color(c); for (let i = 0; i < 3; i++) col.push(k.r, k.g, k.b); };
+  const quad = (c, x, a, b, w1, w2, up = 0) => {
+    const dy = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dy, dz), ny = dz / l, nz = -dy / l;
+    const p = (q, w) => [x, q[0] + up + ny * w, q[1] + nz * w];
+    tri(c, ...p(a, w1), ...p(a, -w1), ...p(b, w2)); tri(c, ...p(a, -w1), ...p(b, -w2), ...p(b, w2));
+  };
+  const LEAF = { spring: ['#f9c6d4', '#fbdbe3', '#f4a9bf', '#ffffff'], summer: ['#7fb069', '#98c379', '#689a55'], autumn: ['#f0a63c', '#e27b3a', '#f7cf4d', '#cf5b36'] }[season];
+  const disc = (c, x, y, z, r) => { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832, b = (i + 1) / 14 * 6.2832; tri(c, x, y, z, x, y + Math.sin(a) * r, z + Math.cos(a) * r, x, y + Math.sin(b) * r, z + Math.cos(b) * r); } };
+  const grow = (x, y, z, a, len, n, w) => {
+    const e = [y + Math.cos(a) * len, z + Math.sin(a) * len];
+    quad('#6e5f50', x, [y, z], e, w, w * .68);
+    if (white && n < 6 && Math.abs(Math.sin(a)) > .2) quad('#ffffff', x + .012, [y, z], e, .014 + w * .5, .01 + w * .3, w * .8 + .012);
+    if (LEAF && n < 3) for (let i = 0; i < (n ? 1 : 3); i++) disc(LEAF[rnd() * LEAF.length | 0], x + rnd(-.25, .25), e[0] + rnd(-.16, .16), e[1] + rnd(-.16, .16), rnd(.07, season === 'summer' ? .2 : .15));
+    if (n) for (const s of [-1, 1]) grow(x, e[0], e[1], a + s * rnd(.22, .62), len * rnd(.68, .84), n - 1, w * .66);
+  };
+  for (const [x, z, k] of [[L - 2.9, .55, 1], [L - 3.6, 4.3, 1.1], [L - 2.7, 7.2, 1], [L - 4.6, -2.6, 1.15]]) grow(x, -.1, z, rnd(-.1, .1), 1.05 * k, 6, .085 * k);
+  if (LEAF) for (let i = 0; i < (season === 'summer' ? 0 : 130); i++) {                   // 바닥에 진 꽃잎과 낙엽
+    const x = L - rnd(.4, 5), z = rnd(-3, 9), r = rnd(.03, .065), a = rnd(0, 6), c = LEAF[rnd() * 3 | 0];
+    const p = k => [x + Math.cos(a + k) * r, .004, z + Math.sin(a + k) * r * 1.4];
+    tri(c, ...p(0), ...p(2.1), ...p(4.2));
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  own(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: night ? '#8f95c4' : weather === 'clear' ? '#ffffff' : '#e9ecee' })));
+  ({ spring: tulips, summer: hydrangea, autumn: pumpkins, winter: snowman })[season](rnd);
+  if (white) slab(outside, flat('#ffffff'), .16, .05, F - B, L - .14, .52, (F + B) / 2, { cast: false });   // 창턱에 쌓인 눈
+  makeFall(own, rnd);
+}
+const glass = new T.MeshBasicMaterial({ color: '#ffd978' });
+function snowman() {
+  const x = L - 1.75, z = 2.2;
+  round('#ffffff', x, .36, z, .46, .42, .46); round('#ffffff', x, .98, z, .32); round('#ffffff', x, 1.42, z, .225);
+  round('#fde047', x, 1.215, z, .235, .055, .235, cyl); round('#fde047', x + .2, 1.05, z + .13, .035, .3, .06, cyl, [.12, 0, .18]);
+  round('#f08a3c', x + .3, 1.41, z, .035, .2, .035, cone, [0, 0, -Math.PI / 2]);
+  round('#3a3835', x, 1.6, z, .27, .025, .27, cyl); round('#3a3835', x, 1.73, z, .17, .24, .17, cyl); round('#fde047', x, 1.645, z, .178, .05, .178, cyl);
+  for (const s of [-1, 1]) round('#2a2925', x + .195, 1.48, z + s * .08, .02);
+  for (const y of [.88, 1.02]) round('#2a2925', x + .315, y, z, .022);
+  for (const s of [-1, 1]) lines(outside, [x, 1.02, z + s * .3, x + .05, 1.3, z + s * .72, x + .04, 1.2, z + s * .57, x + .05, 1.36, z + s * .58]);
+  // 작은 친구
+  round('#ffffff', x + .35, .2, z + 1.15, .25, .22, .25); round('#ffffff', x + .35, .53, z + 1.15, .165);
+  round('#f08a3c', x + .54, .53, z + 1.15, .02, .1, .02, cone, [0, 0, -Math.PI / 2]);
+  for (const s of [-1, 1]) round('#2a2925', x + .495, .575, z + 1.15 + s * .055, .014);
+}
+function tulips(rnd) {
+  const stem = [];
+  for (let i = 0; i < 46; i++) {
+    const x = L - rnd(.55, 1.7), z = rnd(-.2, 6.5), h = rnd(.42, .74), c = ['#fde047', '#f48fb1', '#ef6a5a', '#ffffff', '#c39be0'][rnd() * 5 | 0];
+    stem.push(x, 0, z, x, h, z, x, .02, z, x, h * .6, z + .09, x, .02, z, x, h * .5, z - .1);
+    round(c, x, h + .05, z, .055, .085, .055);
+  }
+  lines(outside, stem, new T.LineBasicMaterial({ color: '#4d7a3a' }));
+}
+function hydrangea(rnd) {
+  for (let i = 0; i < 7; i++) {
+    const z = i * .95 - .1, x = L - rnd(1, 1.5), r = rnd(.36, .48);
+    round('#79ab62', x, r * .7, z, r * .9, r, r);
+    for (let k = 0; k < 6; k++) { const a = rnd(-1.3, 1.3), b = rnd(.1, 1.2); round(['#9db8f0', '#c5a8ea', '#f3b3d0', '#ffffff'][(i + (k > 3)) % 4], x + r * .75 * Math.cos(a) * Math.cos(b), r * .7 + r * .9 * Math.sin(b), z + r * .85 * Math.sin(a) * Math.cos(b), .1); }
+  }
+}
+function pumpkins() {
+  for (const [dx, z, r] of [[1.3, .3, .34], [1.05, .95, .22], [2.9, 2.45, .4], [2.6, 1.75, .27], [1.5, 3.5, .36], [1.2, 4.3, .24], [1.1, 6, .3]]) {
+    const x = L - dx;
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; round('#ee8f35', x + Math.cos(a) * r * .5, r * .75, z + Math.sin(a) * r * .5, r * .6, r * .75, r * .6); }
+    round('#7a8a4a', x, r * 1.55, z, .03, .16, .03, cyl);
+  }
+}
+function skyBoard(own, rnd) {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 768;
+  const g = c.getContext('2d'), { season, weather } = scenery, dull = weather !== 'clear';
+  const [a, b] = night ? (dull ? ['#2c3555', '#5a6283'] : ['#1c2750', '#5b659b'])
+    : dull ? (weather === 'snow' ? ['#a3b7c7', '#cfdbe4'] : ['#aebbc4', '#dde2e2'])
+      : { spring: ['#a9d5ef', '#f7ecec'], summer: ['#6fc0ee', '#dff2f7'], autumn: ['#8fc4e6', '#f8ecd2'], winter: ['#a8cfe8', '#eef5f8'] }[season];
+  const f = g.createLinearGradient(0, 0, 0, 768); f.addColorStop(0, a); f.addColorStop(.85, b);
+  g.fillStyle = f; g.fillRect(0, 0, 2048, 768);
+  if (night && !dull) for (let i = 0; i < 150; i++) { g.fillStyle = `rgba(255,250,225,${rnd(.4, 1)})`; g.beginPath(); g.arc(rnd(0, 2048), rnd(0, 480), rnd(.8, 2.4), 0, 7); g.fill(); }
+  g.lineWidth = 2.5; g.strokeStyle = '#2a2925';
+  if (!dull) { g.fillStyle = night ? '#fff0b8' : '#fde047'; g.beginPath(); g.arc(1010, 300, 38, 0, 7); g.fill(); g.stroke(); }
+  if (!night || dull) for (let i = 0; i < (dull ? 11 : 5); i++) {
+    const x = (i + rnd(.2, .8)) * 2048 / (dull ? 11 : 5), y = rnd(170, 400), k = rnd(.8, 1.5);
+    const blob = e => { g.beginPath(); for (const [dx, dy, r] of [[-52, 8, 22], [-18, -10, 32], [24, -4, 28], [56, 10, 18]]) { g.moveTo(x + dx * k + r * k + e, y + dy * k); g.arc(x + dx * k, y + dy * k, r * k + e, 0, 7); } g.rect(x - 52 * k - e, y + 4 * k, 108 * k + e * 2, 24 * k + e); g.fill(); };
+    g.fillStyle = night ? '#232b47' : '#2a2925'; blob(2.2); g.fillStyle = night ? '#6a7398' : weather === 'rain' ? '#c9d1d6' : '#ffffff'; blob(0);
+  }
+  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+  const o = own(new T.Mesh(new T.PlaneGeometry(36, 13.5), new T.MeshBasicMaterial({ map })));
+  o.rotation.y = Math.PI / 2; o.position.set(L - 11, 4.6, 2.2);
+  // 비스듬히 볼 때 보이는 옆 하늘. 같은 그림을 거울처럼 이어 붙인다
+  const side = own(new T.Mesh(new T.PlaneGeometry(12, 13.5), new T.MeshBasicMaterial({ map })));
+  side.position.set(L - 5, 4.6, -15.8);
+  const uv = side.geometry.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, 1 - uv.getX(i) / 3);
+  scene.background = new T.Color(b);
+}
+/* 내리는 것: 눈, 비, 꽃잎, 낙엽, 여름밤 반딧불이 */
+const speck = memo2(kind => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.translate(32, 32); g.fillStyle = '#fff';
+  if (kind === 'leaf') { g.rotate(.7); g.beginPath(); g.ellipse(0, 0, 28, 14, 0, 0, 7); g.fill(); }
+  else { const a = g.createRadialGradient(0, 0, 0, 0, 0, 30); a.addColorStop(0, '#fff'); a.addColorStop(kind === 'fly' ? .15 : .7, '#fff'); a.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = a; g.fillRect(-32, -32, 64, 64); }
+  return new T.CanvasTexture(c);
+});
+function memo2(fn) { const m = {}; return k => m[k] ??= fn(k); }
+function makeFall(own, rnd) {
+  const { season, weather } = scenery;
+  const kind = weather === 'snow' ? 'snow' : weather === 'rain' ? 'rain' : season === 'spring' || season === 'autumn' ? 'leaf' : season === 'summer' && night ? 'fly' : null;
+  if (!kind) return;
+  const n = { snow: 520, rain: 420, leaf: 80, fly: 34 }[kind], list = [];
+  for (let i = 0; i < n; i++) list.push({ x: L - rnd(.35, 6.5), y: rnd(0, 5.5), z: rnd(-4, 10), v: rnd(.7, 1.3), a: rnd(0, 6.3) });
+  const line = kind === 'rain', g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * (line ? 6 : 3)), 3));
+  let m;
+  if (line) m = new T.LineBasicMaterial({ color: night ? '#b9c6e6' : '#6f8796', transparent: true, opacity: .6 });
+  else {
+    const tone = season === 'spring' ? ['#f9c6d4', '#f4a9bf'] : ['#f0a63c', '#d9683a', '#f7cf4d'], col = [];
+    list.forEach((_, i) => { const c = new T.Color(kind === 'snow' ? '#ffffff' : kind === 'fly' ? '#fff08a' : tone[i % tone.length]); col.push(c.r, c.g, c.b); });
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    m = new T.PointsMaterial({ map: speck(kind).clone(), vertexColors: true, transparent: true, depthWrite: false, size: { snow: .085, leaf: .1, fly: .1 }[kind] });
+  }
+  const o = own(line ? new T.LineSegments(g, m) : new T.Points(g, m)); o.frustumCulled = false;
+  drops = { kind, list, o, t: 0, wait: 0 }; step(0);
+}
+function step(dt) {
+  const { kind, list, o } = drops, p = o.geometry.attributes.position; drops.t += dt;
+  const speed = { snow: .55, rain: 7, leaf: .42, fly: 0 }[kind], t = drops.t;
+  list.forEach((d, i) => {
+    d.y -= speed * d.v * dt; if (d.y < 0) d.y += 5.5;
+    const sway = kind === 'rain' ? 0 : Math.sin(t * d.v + d.a) * (kind === 'snow' ? .12 : .28);
+    if (kind === 'rain') { p.setXYZ(i * 2, d.x, d.y, d.z); p.setXYZ(i * 2 + 1, d.x, d.y + .2, d.z + .02); }
+    else if (kind === 'fly') p.setXYZ(i, d.x, .4 + d.y * .35 + Math.sin(t * .7 * d.v + d.a) * .2, d.z + sway);
+    else p.setXYZ(i, d.x, d.y, d.z + sway);
+  });
+  p.needsUpdate = true;
+}
+const eye = new T.Vector3();
+function fall(dt) {                                    // 창이 화면에 보일 때만 움직인다(휴대폰 배터리)
+  if (!drops || still || opened || document.hidden) return;
+  drops.wait += dt; if (drops.wait < 1 / 32) return;
+  const seen = at === WINDOW || fly || [0, 1.5, 3, 5].some(z => { eye.set(L, 1.7, z).project(camera); return eye.z < 1 && Math.abs(eye.x) < 1.05; });
+  if (seen) { step(drops.wait); dirty = true; }
+  drops.wait = 0;
+}
+setScenery();
+
 /* ── 책장 ── */
-const W = 1.46, D = .34, ROW = [.62, 1.17, 1.72], TOP = 2.27;
+const ROW = [.62, 1.17, 1.72], TOP = 2.27;
 const bays = [];
 function buildBay(s, i) {
   const g = new T.Group();
@@ -188,6 +402,10 @@ function buildBay(s, i) {
     text(c, `${s.name}의 책장`, w / 2, .1, .1, { color: p.ink, max: .86 });
     text(c, [s.group, `${s.count}권`].filter(Boolean).join('  ·  '), w / 2, .198, .044, { font: '"Space Grotesk"', weight: 700, color: p.soft, max: .86 });
   });
+  // 간판을 비추는 작은 등
+  slab(g, mat.yellow, .5, .035, .05, 0, 2.64, .13);
+  lines(g, [-.12, 2.66, .02, -.12, 2.66, .11, .12, 2.66, .02, .12, 2.66, .11]);
+  glow(g, 0, 2.63, .16, .55);
   const bay = { s, g, page: 0, books: [], shelf: new T.Group() };
   g.add(bay.shelf); bays.push(bay);
 }
@@ -301,11 +519,11 @@ function fillTable() {
 }
 
 /* ── 걷기 ── */
-const stops = [];
 let at = 0, fly = null, dragX = 0, look = { x: 0, y: 0, tx: 0, ty: 0 };
 const now = { p: new T.Vector3(), t: new T.Vector3() };
 function view(i) {
   const a = innerWidth / innerHeight, tan = Math.tan(camera.fov * Math.PI / 360);
+  if (i === WINDOW) return { p: new T.Vector3(L + (a < .8 ? 3.1 : 3.3), 1.62, 2.25), t: new T.Vector3(L, a < .8 ? 1.5 : 1.62, 2.12) };
   if (!i) {
     const d = Math.max(3.45, 1.02 / (tan * a)), wide = a >= .8;
     return { p: new T.Vector3(tableAt.x + d * .16, wide ? 2.12 : 1.38 + d * .33, tableAt.z + d * .93), t: new T.Vector3(tableAt.x, wide ? 1.32 : 1.36, tableAt.z - .35) };
@@ -324,20 +542,22 @@ function go(i, instant) {
     const d = now.p.distanceTo(v.p);
     fly = { p: now.p.clone(), t: now.t.clone(), v, k: 0, s: clamp(.7 + d * .16, .8, 1.5) };
   }
-  if (i) bays[i - 1].books.forEach(dress);
+  bays[i - 1]?.books.forEach(dress);
   label(); dirty = true;
 }
 function label() {
-  const s = stops[at], pages = at ? bays[at - 1].s.pages.length : DB.table.length;
-  const page = at ? bays[at - 1].page : stack.page;
-  $('where').textContent = s;
+  const bay = bays[at - 1], win = at === WINDOW;
+  const pages = win ? 1 : bay ? bay.s.pages.length : DB.table.length, page = bay ? bay.page : stack.page;
+  $('sky').hidden = !win; paintSky();
+  $('where').textContent = stops[at];
   $('swap').hidden = pages < 2;
   $('swap').textContent = `${at ? '책 바꿔 꽂기' : '다른 책 보기'} ${page + 1}/${pages}`;
-  const here = at ? bays[at - 1].books : stack.books;
+  const here = win ? [] : bay ? bay.books : stack.books;
   $('list').innerHTML = here.map((o, i) => `<li><button type="button" data-i="${i}">${esc(o.userData.b.t)}, ${esc(o.userData.b.a)}</button></li>`).join('');
 }
 function swap(page) {
   drop();
+  if (at === WINDOW) return;
   if (at) { const b = bays[at - 1]; b.page = page ?? (b.page + 1) % b.s.pages.length; fillBay(b); b.books.forEach(dress); }
   else { stack.page = page ?? (stack.page + 1) % DB.table.length; fillTable(); }
   label();
@@ -358,6 +578,12 @@ function bayAt() {
   const hit = ray.intersectObjects(bays.map(b => b.g), true).find(h => h.object.isMesh);
   if (!hit) return 0;
   return bays.findIndex(b => { let o = hit.object; while (o && o !== b.g) o = o.parent; return o; }) + 1;
+}
+function atWindow() {                                  // 빈 창을 가리켰는지
+  const { origin: o, direction: d } = ray.ray, t = (L - o.x) / d.x;
+  if (!(t > 0) || ray.intersectObject(table, true).some(h => h.distance < t)) return false;
+  const y = o.y + d.y * t, z = o.z + d.z * t;
+  return y > .5 && y < H - .45 && z > B && z < F;
 }
 const mine = o => o && (o.userData.flat ? at === 0 : o.userData.bay === bays[at - 1]);
 function hold(o, x, y) {
@@ -438,7 +664,7 @@ function index() {
 function rows(found) {
   return found.map(e => `<li><button type="button" data-e="${every.indexOf(e)}">${esc(DB.books[e.id].t)}<small>${esc(e.stop ? DB.shelves[e.stop - 1].name + '의 책장' : '매대')}</small></button></li>`).join('');
 }
-const stopList = () => stops.map((s, i) => `<li><button type="button" data-go="${i}"${i === at ? ' aria-current="true"' : ''}>${esc(s)}<small>${i ? DB.shelves[i - 1].count + '권' : '18권'}</small></button></li>`).join('');
+const stopList = () => stops.map((s, i) => `<li><button type="button" data-go="${i}"${i === at ? ' aria-current="true"' : ''}>${esc(s)}<small>${i === WINDOW ? sceneName() : i ? DB.shelves[i - 1].count + '권' : '18권'}</small></button></li>`).join('');
 function guide(which) {
   if (panel === which) return closeGuide();
   panel = which; drop();
@@ -474,12 +700,18 @@ let dirty = true, last = 0;
 function touch() { renderer.shadowMap.needsUpdate = true; dirty = true; }
 function paint() {
   root.dataset.theme = night ? 'dark' : 'light';
-  $('night').textContent = night ? '밝게' : '어둡게';
-  const p = PALETTE[night ? 'night' : 'day'];
-  for (const k of ['wall', 'floor', 'wood', 'back', 'table', 'line']) mat[k].color.set(p[k]);
-  mat.faint.color.set(p.line); scene.background = new T.Color(p.wall);
-  mat.yellow.emissive.set(night ? '#a8862a' : '#000');
-  hemi.intensity = p.hemi; sun.intensity = p.sun; lamps.forEach(l => { l.intensity = p.lamp * 6; });
+  $('night').textContent = night ? '낮 서점' : '심야 서점';
+  const dull = scenery.weather !== 'clear';            // 흐린 날은 햇빛이 약하다
+  for (const k in PAINT) mat[k].color.set(PAINT[k]);
+  mat.yellow.emissive.set(night ? '#c98f1c' : '#000');
+  hemi.color.set(night ? '#8f9ad0' : '#ffffff'); hemi.groundColor.set(night ? '#6d5a58' : '#f4efe2');
+  hemi.intensity = night ? .68 : dull ? 2.72 : 2.62;
+  sun.color.set(night ? '#a9b8ff' : '#fff6e0');        // 밤에는 창으로 드는 달빛
+  sun.intensity = night ? (dull ? .1 : .3) : dull ? .4 : .95;
+  lamps.forEach(l => { l.intensity = night ? l.userData.k : 0; });
+  glows.forEach(o => { o.visible = night; });
+  palmFill.color.set(night ? '#ffe9c4' : '#ffffff'); palmFill.intensity = night ? 1.9 : 2.3;
+  buildScenery();
   signs.forEach(f => f()); touch();
 }
 function size() {
@@ -514,6 +746,7 @@ function frame(ms) {
       if (!opened.k) { opened.o.visible = true; palm.remove(opened.copy); opened = null; touch(); }
     }
   }
+  fall(dt);
   if (!dirty) return;
   dirty = false;
   tp.copy(now.p); tt.copy(now.t);
@@ -551,7 +784,7 @@ function gestures() {
     const o = pick(e.clientX, e.clientY);
     // 꺼낸 책이 돌면서 손끝을 비켜 가도 같은 자리면 계속 들고 있는다
     if (mine(o)) hold(o, e.clientX, e.clientY); else drop();
-    room.classList.toggle('point', !!o || bayAt() > 0 && bayAt() !== at);
+    room.classList.toggle('point', !!o || bayAt() > 0 && bayAt() !== at || at !== WINDOW && !bayAt() && atWindow());
   });
   const up = e => {
     if (!down) return;
@@ -564,7 +797,8 @@ function gestures() {
     const o = pick(e.clientX, e.clientY);
     if (mine(o)) return openBook(o);
     if (o?.userData.flat) return go(0);
-    const b = bayAt(); if (b && b !== at) go(b);
+    const b = bayAt(); if (b && b !== at) return go(b);
+    if (!b && atWindow()) go(WINDOW);
   };
   room.addEventListener('pointerup', up); room.addEventListener('pointercancel', up);
   room.addEventListener('pointerleave', drop);
@@ -598,6 +832,13 @@ function gestures() {
   $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
   $('swap').onclick = () => swap();
   $('close').onclick = closeBook;
+  $('sky').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.now) picked = {}; else Object.assign(picked, b.dataset.season ? { season: b.dataset.season } : { weather: b.dataset.weather });
+    // 계절만 바꾸면 그 계절다운 날씨로
+    if (b.dataset.season) picked.weather = b.dataset.season === 'winter' ? 'snow' : 'clear';
+    setScenery();
+  };
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
@@ -635,12 +876,13 @@ async function start() {
   await Promise.all(['500 20px "KoPubWorld Batang"', '700 20px "KoPubWorld Batang"', '500 20px "KoPubWorld Dotum"', '700 20px "KoPubWorld Dotum"', '700 20px "Space Grotesk"']
     .map(f => document.fonts.load(f, '최애의 서점 A').catch(() => {}))); bar(55);
   buildRoom(); buildTable(); table.add(stack.g);
-  DB.shelves.forEach(buildBay);
-  stops.push('가장 많이 읽은 책', ...DB.shelves.map(s => s.name + '의 책장'));
+  DB.shelves.forEach(buildBay); scene.add(outside);
+  stops.push('가장 많이 읽은 책', ...DB.shelves.map(s => s.name + '의 책장'), '창가 자리');
   index(); size(); paint(); fillTable(); bays.forEach(fillBay); gestures(); paintMark();
   go(0, true);
   let n = 0; const all = [...rowMat.values()].map(m => m.ready.then(() => bar(55 + 45 * ++n / rowMat.size)));
   await Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 6000))]);
+  liveWeather();
   requestAnimationFrame(frame);
   $('load').classList.add('off');
   if (!still) { now.p.add(new T.Vector3(.5, .5, 1.6)); const v = view(0); fly = { p: now.p.clone(), t: now.t.clone(), v, k: 0, s: 1.8 }; }

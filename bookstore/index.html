@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>최애의 서점</title>
-<meta name="claude:search" content="걸어 다니며 책을 꺼내 보는 3D 온라인 서점 시안. 최애의 독서에 모인 책을 스타별 책장에 꽂아 두고, 책을 누르면 표지와 소개, 함께 읽은 사람들이 펼쳐진다. 흰 종이에 가는 선으로 그린 서점, 노란 포인트.">
+<meta name="claude:search" content="걸어 다니며 책을 꺼내 보는 3D 온라인 서점 시안. 최애의 독서에 모인 책을 스타별 책장에 꽂아 두고, 책을 누르면 표지와 소개, 함께 읽은 사람들이 펼쳐진다. 흰 종이에 가는 선으로 그린 서점, 노란 포인트. 심야 서점으로 불을 낮출 수 있고, 창밖은 계절과 날씨에 따라 눈사람, 꽃, 비, 낙엽으로 바뀐다.">
 <meta name="robots" content="noindex">
 <style>
 @font-face{font-family:"KoPubWorld Batang";font-weight:500;font-display:swap;src:url(../assets/fonts/kopubworld-batang-medium.woff2) format("woff2")}
@@ -15,7 +15,8 @@
 /* 색은 assets/v2/theme.css 와 같은 값 */
 :root{--bg:#fff;--ink:#111;--soft:#444;--muted:#6f6f6f;--line:#e6e4de;--border:#cfccc4;--card:#f6f4ee;--hover:#faf6dc;--yellow:#fde047;--on-yellow:#111;--wall:#fbfaf6;
   --serif:"KoPubWorld Batang",serif;--sans:"Space Grotesk","KoPubWorld Dotum",sans-serif;color-scheme:light}
-:root[data-theme=dark]{--bg:#131210;--ink:#f3f0e8;--soft:#cdc8bc;--muted:#a39e92;--line:#2b2925;--border:#45423b;--card:#1c1b18;--hover:#2c2916;--wall:#1b1916;color-scheme:dark}
+/* 심야 서점: 검게 칠하지 않고 등불 아래 종이색으로 */
+:root[data-theme=dark]{--bg:#fff4dc;--ink:#211a12;--soft:#4f4436;--muted:#75674f;--line:#ecdcb9;--border:#d9c497;--card:#fbeac6;--hover:#fde9b4;--wall:#5b5468}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--wall);color:var(--ink);font:500 15px/1.6 var(--sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
@@ -35,9 +36,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 
 header{position:fixed;z-index:2;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px clamp(16px,4vw,40px);pointer-events:none}
 header>*{pointer-events:auto}
-.logo{font:700 18px var(--serif);display:flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap;min-height:44px}
+.logo{font:700 18px var(--serif);display:flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap;min-height:44px;text-shadow:0 0 5px var(--wall),0 0 5px var(--wall),0 0 9px var(--wall)}
 .logo::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 1px var(--ink) inset}
-:root[data-theme=dark] .logo::before{box-shadow:none}
+:root[data-theme=dark] .logo,:root[data-theme=dark] #load{color:#fff4dc}:root[data-theme=dark] #load span{color:inherit}
 .acts{display:flex;gap:6px}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--border);background:var(--bg);font-size:13px;font-weight:700;white-space:nowrap;text-decoration:none}
 .pill:hover{border-color:var(--ink)}
@@ -53,6 +54,13 @@ header>*{pointer-events:auto}
 #swap{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:3px 8px}
 #swap:hover{color:var(--ink)}
 .open #stop{opacity:0;pointer-events:none;transform:translate(-50%,20px)}
+#sky{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 74px);transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:calc(100% - 24px);pointer-events:none}
+#sky div{display:flex;gap:2px;background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:3px;pointer-events:auto}
+#sky button{min-height:40px;padding:0 14px;border-radius:99px;font-size:13px;font-weight:700}
+#sky button:hover:not([aria-pressed=true]){background:var(--hover)}
+#sky [aria-pressed=true]{background:var(--yellow);color:var(--on-yellow)}
+#sky p{margin:0;order:-1;font-size:13px;font-weight:700;background:var(--bg);border-radius:99px;padding:3px 12px}
+@media(min-width:1000px){#sky{left:40px;bottom:20px;width:auto;transform:none;justify-items:start}}
 #tip{position:fixed;z-index:2;left:0;top:0;pointer-events:none;max-width:260px;background:var(--ink);color:var(--bg);font:700 14px/1.4 var(--serif);padding:7px 13px;border-radius:10px;opacity:0;transition:opacity .12s}
 #tip.on{opacity:1}
 #tip small{display:block;font:500 13px var(--sans);opacity:.75}
@@ -92,7 +100,7 @@ header>*{pointer-events:auto}
 #load i{display:block;height:2px;width:200px;margin:22px auto 0;background:var(--line)}
 #load i::before{content:"";display:block;height:100%;width:var(--p,4%);background:var(--ink);transition:width .3s}
 @media(max-width:720px){
-  .acts .pill{padding:0 13px}
+  .acts .pill{padding:0 11px;gap:4px}.acts{gap:4px}header{padding-inline:12px;gap:6px}.logo{font-size:16px;gap:6px}
   #sheet{inset:auto 0 0;width:auto;height:56%;border-width:1px 0 0;transform:translateY(60px)}
   #sheet .in{padding:22px 20px 16px}#sheet footer{padding:10px 20px max(14px,env(safe-area-inset-bottom))}
 }
@@ -105,7 +113,7 @@ header>*{pointer-events:auto}
 <header>
   <a class="logo" href="https://favorbook.co.kr/">최애의 서점</a>
   <div class="acts">
-    <button class="pill" id="night" type="button">어둡게</button>
+    <button class="pill" id="night" type="button">심야 서점</button>
     <button class="pill" id="marks" type="button" aria-expanded="false">책갈피 <b>0</b></button>
     <button class="pill" id="map" type="button" aria-expanded="false">매장 안내</button>
   </div>
@@ -115,6 +123,7 @@ header>*{pointer-events:auto}
   <div><strong id="where" aria-live="polite"></strong><button id="swap" type="button"></button></div>
   <button class="ar" id="next" type="button" aria-label="다음 책장">→</button>
 </nav>
+<div id="sky" role="group" aria-label="창밖 풍경 고르기" hidden></div>
 <div id="tip"></div>
 <section class="sr" aria-label="지금 책장에 꽂힌 책"><ul id="list"></ul></section>
 <aside id="guide" hidden></aside>
