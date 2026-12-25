@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #room.point{cursor:pointer}
 .open #room{filter:blur(9px) saturate(.8);opacity:.55}
 /* 그림자 필터는 장식이면서, 아래 패널에 가린 만큼 캔버스가 잘못 잘리는 것도 막는다 */
-#hand{z-index:3;cursor:grab;pointer-events:none;filter:drop-shadow(0 16px 20px rgb(0 0 0/.28))}
+#hand{z-index:3;pointer-events:none;filter:drop-shadow(0 16px 20px rgb(0 0 0/.28))}
 .open #hand{pointer-events:auto}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -79,10 +79,15 @@ header>*{pointer-events:auto}
 #sheet h3{font:700 15px var(--serif);margin:24px 0 8px;padding-top:18px;border-top:1px solid var(--line)}
 #sheet .in p.tx{margin:0;font:500 16px/1.8 var(--serif)}
 #sheet .src{font-size:13px;color:var(--muted);display:inline-block;margin-top:6px}
-.who{display:flex;flex-wrap:wrap;gap:6px}
-.who span,.who button{border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px}
+.who{list-style:none;margin:0;padding:0}
+.who li{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line)}
+.who .cite{border:0;padding:0;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+.who .cite a{display:block;padding:12px 0;text-underline-offset:3px}
+#more{width:100%;margin-top:12px}
+.who li>span:first-child,.who button{border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px}
 .who button{background:var(--yellow);border-color:var(--yellow);color:var(--on-yellow);font-weight:700}
-#sheet footer{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:14px 30px 18px;border-top:1px solid var(--line)}
+#sheet footer>:not(#mark){flex:1}
+#sheet footer{display:flex;gap:8px;padding:14px 30px 18px;border-top:1px solid var(--line)}
 
 #lib form{display:grid;grid-template-columns:1fr 1.5fr;gap:6px}
 #lib select{font:inherit;font-size:16px;height:44px;border:1px solid var(--border);border-radius:99px;background:var(--bg);color:inherit;padding:0 12px}

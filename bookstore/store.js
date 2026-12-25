@@ -564,7 +564,7 @@ async function liveSpines(sheet, ids) {
 let liveNo = 0;
 async function starShelf(full) {
   const [{ celebs, readers }, { blurbs, info }, said] = await Promise.all([people(), extras(),
-    getJSON(`${DATA}data/detail/${encodeURIComponent(full)}.json`).catch(() => ({}))]);
+    detail(full)]);
   const list = [...new Map(celebs[full].books.map(b => [b.title, b])).values()], notes = {};
   const size = await Promise.all(list.map(b => list.length <= 24 ? soon(Promise.all([remote(b.coverUrl), remote(b.spineUrl).then(thin)]), 5000) : null));
   const ids = list.map((b, i) => {
@@ -700,6 +700,20 @@ function drop() {
 }
 
 /* ── 책 펼쳐 보기 ── */
+// 읽은 사람 한 줄: 이름(누르면 그 책장으로)과 출처. 출처는 홈과 같은 data/detail/이름.json 에 있다
+const reader = (n, here) => `<li data-n="${esc(n)}">${n === here ? `<span>${esc(n)}</span>` : `<button type="button" data-star="${esc(n)}" title="${esc(n)}의 책장으로">${esc(n)}</button>`}<span class="cite"></span></li>`;
+const detail = memo(n => getJSON(`${DATA}data/detail/${encodeURIComponent(n.replace(/[/\\]/g, '_'))}.json`).catch(() => ({})));
+const SITES = [[/(^|\.)(youtube\.com|youtu\.be)$/, '유튜브'], [/(^|\.)(x|twitter)\.com$/, 'X'], [/(^|\.)instagram\.com$/, '인스타그램'], [/(^|\.)weverse\.io$/, '위버스'], [/(^|\.)threads\.(net|com)$/, '스레드'], [/(^|\.)tiktok\.com$/, '틱톡'], [/(^|\.)blog\.naver\.com$/, '네이버 블로그'], [/(^|\.)yes24\.com$/, '예스24'], [/(^|\.)aladin\.co\.kr$/, '알라딘']];
+function cite(src) {
+  if (!src) return '';
+  let u; try { u = /^https?:\/\/\S+$/.test(src.trim()) && new URL(src.trim()); } catch { /* 주소가 아닌 글 */ }
+  if (!u) return `출처: ${esc(src)}`;
+  const host = u.hostname.replace(/^(www|m)\./, '');
+  return `<a href="${esc(u.href)}" target="_blank" rel="noopener">출처: ${esc(SITES.find(([re]) => re.test(host))?.[1] || host)} ↗</a>`;
+}
+function fillSources(title) {
+  $('sheet').querySelectorAll('.who li').forEach(li => detail(li.dataset.n).then(d => { li.lastElementChild.innerHTML = cite(d[title]?.source); }));
+}
 let opened = null;
 const marks = new Set(store.get('favorbook-store-marks', []));
 function openBook(o) {
@@ -710,9 +724,9 @@ function openBook(o) {
   o.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
   drop(); dress(o).then(() => { copy.material = o.material; dirty = true; });
   palm.add(copy); o.visible = false; touch();
-  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, spin: .14, tilt: .03, focus: document.activeElement };
+  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, focus: document.activeElement };
   const bay = u.bay?.s, note = bay?.notes[u.id];
-  const others = b.r.filter(r => r !== bay?.full).slice(0, 10), more = b.n - others.length - (bay ? 1 : 0);
+  const who = [...(bay ? [bay.full] : []), ...b.r.filter(r => r !== bay?.full)].slice(0, 10), more = b.n - who.length;
   $('sheet').firstElementChild.innerHTML = `
     <p class="from">${bay ? esc(bay.name) + '의 책장에서' : '최애들이 가장 많이 읽은 책'}</p>
     <h2 id="bt">${esc(b.t)}</h2>
@@ -720,11 +734,18 @@ function openBook(o) {
     <p class="pub">${esc([b.p, b.d && b.d + '년', b.q && b.q + '쪽'].filter(Boolean).join(' · '))}</p>
     <section id="lib" hidden></section>
     ${b.b ? `<h3>어떤 책인가요</h3><p class="tx">${esc(b.b)}</p>` : ''}
-    ${note ? `<h3>${esc(withJosa(bay.name))} 이 책</h3><p class="tx">${esc(note.k)}</p>${/^https?:/.test(note.u) ? `<a class="src" href="${esc(note.u)}" target="_blank" rel="noopener">출처 보기</a>` : ''}` : ''}
+    ${note ? `<h3>${esc(withJosa(bay.name))} 이 책</h3><p class="tx">${esc(note.k)}</p>` : ''}
     <h3>${b.n > 1 ? `이 책을 읽은 최애 ${b.n}명` : '이 책을 읽은 최애'}</h3>
-    <div class="who">${bay ? `<span>${esc(bay.full)}</span>` : ''}${others.map(r => {
-      return `<button type="button" data-star="${esc(r)}">${esc(r)}</button>`;
-    }).join('')}${more > 0 ? `<span>외 ${more}명</span>` : ''}</div>`;
+    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${more}명 더 보기</button>` : ''}`;
+  fillSources(b.t);
+  if (more > 0) $('more').onclick = async e => {
+    const btn = e.target; btn.disabled = true;
+    try {
+      const { readers } = await people(); if (!btn.isConnected) return;
+      btn.previousElementSibling.insertAdjacentHTML('beforeend', (readers.get(b.t) || []).filter(n => !who.includes(n)).map(n => reader(n)).join(''));
+      btn.remove(); fillSources(b.t);
+    } catch { btn.disabled = false; btn.textContent = '불러오지 못했어요. 다시 누르기'; }
+  };
   $('sheet').firstElementChild.scrollTop = 0;
   $('borrow').setAttribute('aria-expanded', false);
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
@@ -744,8 +765,7 @@ function heldPose() {                                  // 화면 빈 곳 한가�
   const fh = wide ? .62 : .31, fw = wide ? .62 * (innerWidth - panel) / innerWidth : .6;
   const d = Math.max(b.h / (2 * tan * fh), b.w / (2 * tan * a * fw));
   const p = new T.Vector3(cx * d * tan * a, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
-  const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(opened.tilt, opened.spin * -1, 0)))
-    .multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));
+  const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));       // 앞표지가 화면과 나란히
   return { p, q };
 }
 function paintMark() {
@@ -914,6 +934,7 @@ function frame(ms) {
     const h = heldPose(), e = ease(opened.k);
     opened.copy.position.lerpVectors(opened.p, h.p, e);
     opened.copy.quaternion.slerpQuaternions(opened.q, h.q, e);
+    opened.copy.scale.x = 1 - .98 * e;                 // 다 꺼내면 두께 없이 앞표지만 남는다
   }
   if (opened || !hand.idle) hand.render(palm, camera);
   hand.idle = !opened;
@@ -967,12 +988,9 @@ function gestures() {
   const ms = () => performance.now();
   // 든 책은 끌어서 돌려 보고, 빈 곳을 누르면 내려놓는다
   const h = $('hand'); let turn = null;
-  h.addEventListener('pointerdown', e => { turn = { x: e.clientX, y: e.clientY, s: opened?.spin, t: opened?.tilt, m: 0 }; h.setPointerCapture(e.pointerId); });
+  h.addEventListener('pointerdown', e => { turn = { x: e.clientX, y: e.clientY, m: 0 }; h.setPointerCapture(e.pointerId); });
   h.addEventListener('pointermove', e => {
-    if (!turn || !opened) return;
-    const dx = e.clientX - turn.x, dy = e.clientY - turn.y; turn.m = Math.max(turn.m, Math.abs(dx), Math.abs(dy));
-    opened.spin = clamp(turn.s - dx * .009, 0, .75);     // 앞표지 쪽으로만 돌아간다
-    opened.tilt = clamp(turn.t + dy * .005, -.5, .5); dirty = true;
+    if (turn) turn.m = Math.max(turn.m, Math.abs(e.clientX - turn.x), Math.abs(e.clientY - turn.y));
   });
   h.addEventListener('pointerup', e => {
     if (turn && turn.m < 6 && opened) {
