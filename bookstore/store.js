@@ -656,62 +656,48 @@ function paintMark() {
   $('marks').lastElementChild.textContent = marks.size;
 }
 
-/* ── 빌려 읽기: 우리 동네 도서관 (도서관 정보나루, 한국) ──
-   LIBRARY_API 에 tools/yes24-proxy 워커 주소를 넣으면 실제 소장·대출 여부를 보여 준다.
-   비워 두면 화면 모양만 예시로 보여 주고, 전국 통합검색 링크는 늘 실제로 동작한다. */
-const LIBRARY_API = '';
-const AREA = {
-  서울: [11, '강남구 강동구 강북구 강서구 관악구 광진구 구로구 금천구 노원구 도봉구 동대문구 동작구 마포구 서대문구 서초구 성동구 성북구 송파구 양천구 영등포구 용산구 은평구 종로구 중구 중랑구'],
-  부산: [21, '강서구 금정구 기장군 남구 동구 동래구 부산진구 북구 사상구 사하구 서구 수영구 연제구 영도구 중구 해운대구'],
-  대구: [22, '군위군 남구 달서구 달성군 동구 북구 서구 수성구 중구'],
-  인천: [23, '강화군 검단구 계양구 남동구 동구 미추홀구 부평구 서구 연수구 영종구 옹진군 제물포구 중구'],
-  광주: [24, '광산구 남구 동구 북구 서구'], 대전: [25, '대덕구 동구 서구 유성구 중구'], 울산: [26, '남구 동구 북구 울주군 중구'], 세종: [29, '세종'],
-  경기: [31, '가평군 고양시 과천시 광명시 광주시 구리시 군포시 김포시 남양주시 동두천시 부천시 성남시 수원시 시흥시 안산시 안성시 안양시 양주시 양평군 여주시 연천군 오산시 용인시 의왕시 의정부시 이천시 파주시 평택시 포천시 하남시 화성시'],
-  강원: [32, '강릉시 고성군 동해시 삼척시 속초시 양구군 양양군 영월군 원주시 인제군 정선군 철원군 춘천시 태백시 평창군 홍천군 화천군 횡성군'],
-  충북: [33, '괴산군 단양군 보은군 영동군 옥천군 음성군 제천시 증평군 진천군 청주시 충주시'],
-  충남: [34, '계룡시 공주시 금산군 논산시 당진시 보령시 부여군 서산시 서천군 아산시 예산군 천안시 청양군 태안군 홍성군'],
-  전북: [35, '고창군 군산시 김제시 남원시 무주군 부안군 순창군 완주군 익산시 임실군 장수군 전주시 정읍시 진안군'],
-  전남: [36, '강진군 고흥군 곡성군 광양시 구례군 나주시 담양군 목포시 무안군 보성군 순천시 신안군 여수시 영광군 영암군 완도군 장성군 장흥군 진도군 함평군 해남군 화순군'],
-  경북: [37, '경산시 경주시 고령군 구미시 김천시 문경시 봉화군 상주시 성주군 안동시 영덕군 영양군 영주시 영천시 예천군 울릉군 울진군 의성군 청도군 청송군 칠곡군 포항시'],
-  경남: [38, '거제시 거창군 고성군 김해시 남해군 밀양시 사천시 산청군 양산시 의령군 진주시 창녕군 창원시 통영시 하동군 함안군 함양군 합천군'],
-  제주: [39, '서귀포시 제주시'],
-};
-const home = store.get('favorbook-store-area', { a: '서울', b: '마포구' });
+/* ── 빌려 읽기: 우리 동네 도서관 (한국) ──
+   tools/build_library.py 가 전국 도서관 통합검색에서 미리 모아 둔 library/시도.json 만 읽는다.
+   그래서 인증키도, 하루 조회 한도도 없다. 대출 중인지는 도서관 홈페이지에서 확인한다. */
+const AREAS = '서울 경기 인천 부산 대구 광주 대전 울산 세종 강원 충북 충남 전북 전남 경북 경남 제주'.split(' ');
+const home = store.get('favorbook-store-area', { a: '서울', b: '' });
+const areaFile = {};
+const loadArea = a => areaFile[a] ||= fetch(`library/${a}.json`).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(e => { delete areaFile[a]; throw e; });
 function openLibrary() {
   const box = $('lib');
   if (!box.hidden) { box.hidden = true; $('borrow').setAttribute('aria-expanded', false); return; }
-  const b = opened.o.userData.b, opt = (v, on) => `<option${v === on ? ' selected' : ''}>${v}</option>`;
-  const towns = () => AREA[home.a][1].split(' ').map(t => opt(t, home.b)).join('');
+  const b = opened.o.userData.b;
   box.innerHTML = `<h3>우리 동네 도서관에서 빌리기</h3>
-    <form><select id="area" aria-label="시·도">${Object.keys(AREA).map(k => opt(k, home.a)).join('')}</select><select id="town" aria-label="시·군·구">${towns()}</select><button class="pill y">찾기</button></form>
+    <form><select id="area" aria-label="시·도">${AREAS.map(k => `<option${k === home.a ? ' selected' : ''}>${k}</option>`).join('')}</select><select id="town" aria-label="시·군·구"></select></form>
     <div id="libs" aria-live="polite"></div>
-    <a class="src" target="_blank" rel="noopener" href="https://www.nl.go.kr/kolisnet/search/searchResultAllList.do?tab=ALL&keywordType1=title&keyword1=${encodeURIComponent(b.t)}">전국 도서관 통합검색에서 찾기</a>`;
+    <a class="src" target="_blank" rel="noopener" href="https://www.nl.go.kr/kolisnet/search/searchResultAllList.do?tab=ALL&keywordType1=title&keyword1=${encodeURIComponent(b.t)}">전국 도서관 통합검색에서 보기</a>`;
   box.hidden = false; $('borrow').setAttribute('aria-expanded', true);
-  $('area').onchange = e => { home.a = e.target.value; home.b = AREA[home.a][1].split(' ')[0]; $('town').innerHTML = towns(); };
-  box.querySelector('form').onsubmit = e => { e.preventDefault(); home.b = $('town').value; store.set('favorbook-store-area', home); findLibraries(b); };
+  $('area').onchange = e => { home.a = e.target.value; home.b = ''; showLibraries(b); };
+  $('town').onchange = e => { home.b = e.target.value; showLibraries(b); };
+  box.querySelector('form').onsubmit = e => e.preventDefault();
+  showLibraries(b);
   $('sheet').firstElementChild.scrollTo({ top: box.offsetTop - 20, behavior: still ? 'auto' : 'smooth' });
 }
-const ask = async (path, q) => {
-  const r = await (await fetch(`${LIBRARY_API}${path}?${new URLSearchParams(q)}`, { signal: AbortSignal.timeout(15000) })).json();
-  if (!r.success) throw new Error(r.message);
-  return r.data;
-};
-async function findLibraries(b) {
-  const box = $('libs'), show = (head, list, foot = '') => {
-    if (!box.isConnected) return;
-    box.innerHTML = `<p>${esc(head)}</p>${list.length ? `<ul>${list.map(l => `<li>${/^https?:/.test(l.homepage) ? `<a href="${esc(l.homepage)}" target="_blank" rel="noopener">${esc(l.name)}</a>` : esc(l.name)}<b class="${l.on ? 'on' : ''}">${l.on === undefined ? '확인 중' : l.on === null ? '확인 안 됨' : l.on ? '대출 가능' : '대출 중'}</b></li>`).join('')}</ul>` : ''}${foot && `<p class="eg">${foot}</p>`}`;
+async function showLibraries(b) {
+  const box = $('libs'), town = $('town'), area = home.a;
+  store.set('favorbook-store-area', home);
+  let d;
+  try { d = await loadArea(area); } catch { if (box.isConnected) box.innerHTML = '<p>도서관 목록을 불러오지 못했어요. 아래 통합검색을 이용해 주세요.</p>'; return; }
+  if (!box.isConnected || area !== home.a) return;
+  const has = d.books[b.g || b.t], all = (has || []).map(i => d.libs[i]), count = {};
+  all.forEach(l => { count[l[1]] = (count[l[1]] || 0) + 1; });
+  const towns = [...new Set(d.libs.map(l => l[1]))].sort((x, y) => x.localeCompare(y, 'ko'));
+  if (!towns.includes(home.b)) home.b = '';
+  town.innerHTML = `<option value="">${area} 전체</option>` + towns.map(t => `<option value="${esc(t)}"${t === home.b ? ' selected' : ''}>${esc(t)}${count[t] ? ` (${count[t]})` : ''}</option>`).join('');
+  const list = all.filter(l => !home.b || l[1] === home.b), where = home.b || area;
+  const row = l => `<li><span>${esc(l[0])}${home.b ? '' : `<small>${esc(l[1])}</small>`}</span>${/^https?:/.test(l[2]) ? `<a href="${esc(l[2])}" target="_blank" rel="noopener" aria-label="${esc(l[0])} 홈페이지">홈페이지</a>` : ''}</li>`;
+  const draw = n => {
+    box.innerHTML = `<p>${!has ? '이 책은 아직 도서관 목록을 모으지 못했어요' : list.length ? `${esc(where)} 도서관 ${list.length}곳에 있어요` : all.length ? `${esc(where)}에는 없고, ${esc(area)} 전체에는 ${all.length}곳에 있어요` : `${esc(area)}에서 이 책이 있는 도서관을 찾지 못했어요`}</p>
+      ${list.length ? `<ul>${list.slice(0, n).map(row).join('')}</ul>` : ''}${list.length > n ? `<button class="pill" type="button">${list.length - n}곳 더 보기</button>` : ''}
+      <p class="eg">국립중앙도서관 통합검색 기준(${d.at.replace(/-/g, '.')}). 빠진 곳이 있을 수 있고, 지금 빌릴 수 있는지는 도서관 홈페이지에서 확인해 주세요.</p>`;
+    const more = box.querySelector('button'); if (more) more.onclick = () => draw(1e9);
   };
-  if (!LIBRARY_API) return show(`${home.b} 도서관 3곳에 있어요`, [{ name: '가까운 도서관 A', on: true }, { name: '가까운 도서관 B', on: true }, { name: '작은도서관 C', on: false }],
-    '화면 모양을 보여 주는 예시예요. 실제 소장 정보가 아닙니다.');
-  show('도서관을 찾고 있어요', []);
-  try {
-    const d = await ask('/library/check', { title: b.t, author: b.a, region: AREA[home.a][0], focus: home.b });
-    const libs = d.focus.slice(0, 10), head = libs.length ? `${home.b} 도서관 ${d.focus.length}곳에 있어요` : d.regionCount ? `${home.b}에는 없고, ${home.a} 전체에는 ${d.regionCount}곳에 있어요` : `${home.a}에서 이 책이 있는 도서관을 찾지 못했어요`;
-    show(head, libs); if (!libs.length) return;
-    const loan = await ask('/library/loan', { isbn: d.isbn, libCodes: libs.map(l => l.code).join() }).catch(() => ({ results: [] }));
-    libs.forEach(l => { const r = loan.results.find(x => x.code === l.code); l.on = r && !r.error ? r.loanAvailable : null; });
-    show(head, libs, '대출 여부는 전날 기준이라 가기 전에 도서관에 확인해 주세요.');
-  } catch { show('지금은 도서관 정보를 불러오지 못했어요. 아래 통합검색을 이용해 주세요.', []); }
+  draw(8);
 }
 
 /* ── 매장 안내 · 책갈피 ── */
