@@ -803,8 +803,7 @@ function openBook(o, dir = 0) {
     ${about(b) ? `<h3>${tr('어떤 책인가요', 'About the book')}</h3><p class="tx">${esc(about(b))}</p>` : ''}
     ${note ? `<h3>${esc(tr(withJosa(bay.name) + ' 이 책', bay.name + ' and this book'))}</h3><p class="tx">${esc(note.k)}</p>` : ''}
     <h3>${b.n > 1 ? tr(`이 책을 읽은 최애 ${b.n}명`, `Read by ${b.n} stars`) : tr('이 책을 읽은 최애', 'Read by')}</h3>
-    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}${EN ? '' : `
-    <p class="credit">도서관 찾기는 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용합니다.</p>`}`;
+    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}`;
   if (bay) linkPage($('sheet').querySelector('.from a'), bay.full);
   fillSources(b.t);
   if (more > 0) $('more').onclick = async e => {
@@ -816,7 +815,7 @@ function openBook(o, dir = 0) {
     } catch { btn.disabled = false; btn.textContent = tr('불러오지 못했어요. 다시 누르기', 'Could not load. Tap to retry'); }
   };
   $('sheet').firstElementChild.scrollTop = 0;
-  $('borrow').href = libraryURL(b);
+  if (!$('lib').hidden) openLibrary();                 // 도서관을 보다가 옆 책으로 넘기면 그 책의 도서관을 보여 준다
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
   document.body.classList.add('open');
@@ -824,6 +823,7 @@ function openBook(o, dir = 0) {
   else if (!still) $('sheet').firstElementChild.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
 }
 function closeBook() {
+  closeLibrary();
   if (!opened || !opened.to) return;
   opened.to = 0; document.body.classList.remove('open');
   opened.focus?.focus?.({ preventScroll: true }); dirty = true;
@@ -845,7 +845,49 @@ function paintMark() {
 }
 
 /* ── 도서관에서 찾기 (한국) ──
-   국립중앙도서관 국가자료종합목록(KOLIS-NET)에서 책 이름과 지은이로 검색한 화면을 연다.
+   tools/build_library.py 가 국립중앙도서관 국가자료종합목록(KOLIS-NET)에서 모아 둔 library/ 를 읽어, 시·도 → 시·군·구 → 도서관 이름으로 보여 준다.
+   대출 중인지는 목록에 없으므로 도서관 홈페이지로 잇는다. */
+const shard = t => [...Array(t.length).keys()].reduce((n, i) => n + t.charCodeAt(i), 0) % 128;       // build_library.py 의 shard 와 같아야 한다
+const AREAS = '서울 경기 인천 강원 대전 세종 충북 충남 부산 대구 울산 경북 경남 광주 전북 전남 제주'.split(' ');
+const libFile = {}, loadLib = f => libFile[f] ||= getJSON(`${HERE}library/${f}.json`).catch(e => { delete libFile[f]; throw e; });
+const home = store.get('favorbook-store-town', { a: '', b: '' });
+function closeLibrary() { $('lib').hidden = true; $('sheet').classList.remove('lending'); $('borrow').textContent = tr('도서관에서 찾기', 'Find in a library'); $('borrow').setAttribute('aria-expanded', false); }
+async function openLibrary() {
+  const b = opened.o.userData.b, box = $('lib');
+  $('sheet').classList.add('lending'); box.hidden = false; $('borrow').textContent = '책 소개로 돌아가기'; $('borrow').setAttribute('aria-expanded', true);
+  const head = `<p class="from">${esc(b.t)}</p><h2 tabindex="-1">이 책이 있는 도서관</h2>`;
+  const tail = `<p class="credit">국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다. 빠진 곳이 있을 수 있고, 지금 빌릴 수 있는지는 도서관 홈페이지에서 확인해 주세요. <a target="_blank" rel="noopener" href="${esc(libraryURL(b))}">국립중앙도서관에서 직접 검색</a></p>`;
+  box.innerHTML = `${head}<p class="none">도서관을 찾는 중이에요</p>`; box.scrollTop = 0;
+  const say = t => { box.innerHTML = `${head}<p class="none">${t}</p><a class="pill y wide" target="_blank" rel="noopener" href="${esc(libraryURL(b))}">국립중앙도서관에서 검색하기</a>${tail}`; };
+  let all, ids;
+  try { [all, ids] = await Promise.all([loadLib('libs'), loadLib(shard(b.t))]); ids = ids[b.t]; } catch { if (opened?.o.userData.b === b && !box.hidden) say('도서관 목록을 불러오지 못했어요.'); return; }
+  if (opened?.o.userData.b !== b || box.hidden) return;
+  if (!ids?.length) return say('이 책은 아직 도서관 목록에 없어요. 아래에서 직접 검색해 보세요.');
+  const libs = ids.map(i => all.libs[i]);              // [이름, 시도, 시군구, 홈페이지]
+  const tally = (list, k) => list.reduce((m, l) => m.set(l[k], (m.get(l[k]) || 0) + 1), new Map());
+  const chips = (k, names, count) => `<div class="chips" role="group">${names.map(n => `<button type="button" data-${k}="${esc(n)}"${count.get(n) ? '' : ' disabled'}>${n === '*' ? '전체' : esc(n)} <small>${count.get(n) || 0}</small></button>`).join('')}</div>`;
+  const draw = () => {
+    // 지역 → 시·군·구 → 도서관 이름. 한 번 고른 동네는 기억해서 다음 책부터 이름이 바로 나온다. home.b '*' 는 시·도 전체
+    const { a, b: t } = home, inArea = libs.filter(l => l[1] === a), towns = tally(inArea, 2);
+    const list = inArea.filter(l => t === '*' || l[2] === t || a === '세종'), some = list.length > 0;
+    const row = l => `<li><span>${esc(l[0])}</span>${/^https?:/.test(l[3]) ? `<a href="${esc(l[3])}" target="_blank" rel="noopener" aria-label="${esc(l[0])} 홈페이지">홈페이지</a>` : ''}</li>`;
+    const groups = () => [...tally(list, 2)].map(([w, n]) => `${t === '*' ? `<h3>${esc(w)} <small>${n}곳</small></h3>` : ''}<ul>${list.filter(l => l[2] === w).map(row).join('')}</ul>`).join('');
+    const back = '<button type="button" data-area="">지역 바꾸기</button>', place = esc(t && t !== '*' ? a + ' ' + t : a);
+    box.innerHTML = head + (!a || !inArea.length
+      ? `<p class="sum">${a ? `${esc(a)}에는 없고, 전국` : '전국'} 공공도서관 <b>${libs.length}곳</b>에 있어요.<br>어느 지역에서 찾을까요?</p>${chips('area', AREAS, tally(libs, 1))}`
+      : some ? `<p class="sum">${place} 도서관 <b>${list.length}곳</b>에 있어요 ${back}</p>${groups()}`
+      : `<p class="sum">${t ? `${place}에는 없고, ` : ''}${esc(a)} 도서관 <b>${inArea.length}곳</b>에 있어요 ${back}</p>${chips('town', ['*', ...[...towns.keys()].sort((x, y) => x.localeCompare(y, 'ko'))], new Map(towns).set('*', inArea.length))}`) + tail;
+  };
+  draw();
+  box.onclick = e => {
+    const c = e.target.closest('[data-area],[data-town]'); if (!c) return;
+    if (c.dataset.town === undefined) { home.a = c.dataset.area; home.b = ''; } else home.b = c.dataset.town;
+    box.scrollTop = 0;
+    store.set('favorbook-store-town', home); draw();
+    box.querySelector('h2').focus({ preventScroll: true });
+  };
+}
+/* 국립중앙도서관에서 직접 찾는 주소. 책 이름과 지은이로 검색한 화면이 열린다.
    부제와 괄호 말, 두 번째 지은이까지 넣으면 결과가 비기 쉬워서 덜어 내고, 지은이는 가장 긴 낱말만 쓴다('하퍼 리' → '하퍼'). */
 function libraryURL(b) {
   const title = b.t.split(/\s*[:;]\s*/)[0].replace(/\([^)]*\)|\[[^\]]*\]|초판본|세트/g, ' ').replace(/\s+/g, ' ').trim() || b.t;
@@ -938,7 +980,7 @@ const INFO = tr([
   ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
   ['독서 기록 보기', '책장 이름을 누르면 최애의 독서에 있는 그 사람의 페이지로 가요.'],
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
-  ['도서관에서 찾기', '책을 펼치고 누르면 그 책이 있는 전국의 도서관을 찾아볼 수 있어요. 국립중앙도서관의 국가자료종합목록(KOLIS-NET) 검색을 이용해요.'],
+  ['도서관에서 찾기', '책을 펼치고 누르면 우리 동네 어느 도서관에 그 책이 있는지 나와요. 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다.'],
   ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
@@ -1001,6 +1043,9 @@ function guide(which) {
     $('guide').innerHTML = `<h2>${tr('책갈피', 'Bookmarks')}</h2>${list.length ? `<ul>${rows(list)}</ul>` : `<p class="none">${tr('마음에 드는 책을 열고 책갈피를 꽂아 보세요. 이 브라우저에 모아 둘게요.', 'Open a book you like and bookmark it. Bookmarks stay in this browser.')}</p>`}`;
   }
 }
+// 좁은 화면에서는 검색창이 책장을 가리지 않게 돋보기로 접어 두고, 누르면 위쪽 줄을 검색창으로 바꾼다
+function openFind() { closeGuide(); document.querySelector('header').classList.add('finding'); $('find').focus(); }
+function closeFind() { $('find').value = ''; $('find').blur(); if (panel === 'find') closeGuide(); document.querySelector('header').classList.remove('finding'); }
 function closeGuide() {
   panel = ''; const g = $('guide'); g.hidden = true; g.classList.remove('found'); g.removeAttribute('style'); $('find').setAttribute('aria-expanded', false);
   $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false); $('stamps').setAttribute('aria-expanded', false);
@@ -1019,7 +1064,8 @@ let dirty = true, last = 0;
 function touch() { renderer.shadowMap.needsUpdate = true; dirty = true; }
 function paint() {
   root.dataset.theme = night ? 'dark' : 'light';
-  $('night').textContent = night ? tr('낮 책방', 'Day') : tr('심야 책방', 'Night');
+  const mode = night ? tr('낮 책방', 'Day') : tr('심야 책방', 'Night');
+  $('night').innerHTML = `<i aria-hidden="true">${night ? '☀' : '☾'}</i><span>${mode}</span>`; $('night').setAttribute('aria-label', mode);
   const dull = scenery.weather !== 'clear';            // 흐린 날은 햇빛이 약하다
   for (const k in PAINT) mat[k].color.set(PAINT[k]);
   mat.yellow.emissive.set(night ? '#c98f1c' : '#000');
@@ -1166,7 +1212,7 @@ function gestures() {
   }, { passive: true });
   $('before').onclick = () => turn(-1); $('after').onclick = () => turn(1);
   addEventListener('keydown', e => {
-    if (e.key === 'Escape') return opened ? closeBook() : closeGuide();
+    if (e.key === 'Escape') return opened ? closeBook() : panel === 'find' || document.activeElement === $('find') ? closeFind() : closeGuide();
     if (e.target.matches('input,select')) return;
     if (opened) { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); return; }
     if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1);
@@ -1184,6 +1230,7 @@ function gestures() {
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
+  $('borrow').onclick = () => { if (!opened) return; if ($('lib').hidden) openLibrary(); else closeLibrary(); };
   $('borrow').hidden = EN;                               // 한국 도서관 검색이라 한국어판에만 둔다
   if (EN) $('buy').textContent = 'Book info (Yes24, Korean)';
   $('mark').onclick = () => {
@@ -1194,7 +1241,9 @@ function gestures() {
   $('page').addEventListener('click', keepPlace);
   $('sheet').addEventListener('click', e => { if (e.target.closest('.from a')) keepPlace(); });
   $('stamps').onclick = () => guide('book');
-  $('guest').onclick = () => { closeGuide(); $('find').focus(); };
+  $('guest').onclick = $('lens').onclick = openFind;
+  $('unfind').onclick = () => { closeFind(); $('lens').focus(); };
+  $('find').onblur = () => { if (!$('find').value) setTimeout(() => { if (document.activeElement !== $('find') && !$('find').value) document.querySelector('header').classList.remove('finding'); }, 150); };
   $('find').oninput = search;
   $('find').onfocus = () => { people().catch(() => {}); search(); };
   $('search').onsubmit = async e => {                  // 엔터는 맨 위 결과로
@@ -1203,7 +1252,7 @@ function gestures() {
   };
   $('guide').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (panel === 'find') { $('find').value = ''; $('find').blur(); }
+    if (panel === 'find') closeFind();
     if (b.dataset.k) stamp(b.dataset.k);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);

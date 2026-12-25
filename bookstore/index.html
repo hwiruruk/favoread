@@ -56,7 +56,6 @@ header>*{pointer-events:auto}
 #stop div{text-align:center;line-height:1.35}
 #page{display:flex;justify-content:center;align-items:baseline;gap:8px;text-decoration:none;min-width:0}
 #page span{flex:none;font-size:13px;font-weight:700;color:var(--ink);background:linear-gradient(transparent 62%,var(--yellow) 0)}
-:root[data-theme=dark] #page span{background:none;color:var(--yellow)}
 #page:not([href]) span{display:none}
 #page[href]:hover strong,#sheet .from a:hover{text-decoration:underline;text-underline-offset:4px}
 #stop strong{display:block;min-width:0;font:700 16px/1.4 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -103,6 +102,19 @@ header>*{pointer-events:auto}
 #more{width:100%;margin-top:12px}
 .who li>span:first-child,.who button{border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px}
 .who button{background:var(--yellow);border-color:var(--yellow);color:var(--on-yellow);font-weight:700}
+/* 도서관 화면: 책 소개 자리를 통째로 쓴다 */
+.lending .in:not(#lib){display:none}
+#lib .sum{margin:6px 0 14px;font-size:16px}#lib .sum b{background:linear-gradient(transparent 58%,var(--yellow) 0)}
+#lib .sum button{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:10px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 13px;border:1px solid var(--border);border-radius:99px;font-size:14px;font-weight:700}
+.chips button:hover:enabled{border-color:var(--ink)}.chips button:disabled{opacity:.4;cursor:default}
+.chips small{font-size:13px;font-weight:500}
+#lib h3{margin:20px 0 0;padding:0 0 8px;border-top:0;border-bottom:1px solid var(--ink)}#lib h3 small{font:500 13px var(--sans);color:var(--muted)}
+#lib ul{list-style:none;margin:0;padding:0}
+#lib li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line)}
+#lib li a{flex:none;font-size:13px;padding:12px 0 12px 12px;text-underline-offset:3px}
+#lib .none{margin:8px 0 14px}.wide{width:100%}#lib h2:focus{outline:0}
 .credit{margin:24px 0 0;font-size:13px;color:var(--soft)}
 #sheet footer>:not(#mark){flex:1}
 #sheet footer{display:flex;gap:8px;padding:14px 30px 18px;border-top:1px solid var(--line)}
@@ -110,7 +122,9 @@ header>*{pointer-events:auto}
 #guide{position:fixed;z-index:5;right:clamp(16px,4vw,40px);top:70px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 96px);overflow-y:auto;background:var(--bg);border:1px solid var(--border);box-shadow:0 16px 40px rgb(0 0 0/.14);padding:18px}
 #guide h2{font:700 18px var(--serif);margin:0 0 12px}
 #guide.found{right:auto;padding:8px;max-height:min(420px,calc(100% - 200px))}
-#search{flex:0 1 300px;min-width:0;margin:0 auto 0 6px;transition:opacity .3s}
+#lens,#unfind,#night i{display:none}#night i{font:400 19px/1 sans-serif}
+#unfind{position:absolute;right:0;top:0;width:44px;height:44px;font-size:20px}#find::-webkit-search-cancel-button{display:none}
+#search{position:relative;flex:0 1 300px;min-width:0;margin:0 auto 0 6px;transition:opacity .3s}
 #search input{width:100%;height:44px;border-radius:99px;border:1px solid var(--border);background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23777' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='5.5'/%3E%3Cpath d='M12.5 12.5 16 16'/%3E%3C/svg%3E") 15px 50% no-repeat;color:inherit;padding:0 14px 0 42px;font:500 16px var(--sans);text-overflow:ellipsis}
 #search input:focus{border-color:var(--ink);outline:0}
 .open #search{opacity:0;visibility:hidden}
@@ -152,12 +166,15 @@ header>*{pointer-events:auto}
 @media(max-width:720px){
   .logo small,.logo span,#lang{display:none}.acts .pill{padding:0 11px;gap:4px}.acts{gap:4px}header{padding-inline:12px;gap:6px}.logo{font-size:16px;gap:6px}
   .flip{top:25%;width:44px;height:44px}#before{left:12px}#after{right:12px}
-  header{flex-wrap:wrap}#search{order:3;flex:1 0 100%;margin:0}
+  /* 검색은 돋보기로 접어 두고, 누르면 이 줄이 검색창이 된다 */
+  #search{display:none}#lens,#night{width:44px;padding:0!important}#lens{display:inline-flex}#night span{display:none}#night i{display:inline}
+  .finding .logo,.finding .acts{display:none}.finding #search{display:block;flex:1;margin:0}.finding #unfind{display:block}
   #sheet{inset:auto 0 0;width:auto;height:56%;border-width:1px 0 0;transform:translateY(60px)}
   #sheet .in{padding:22px 20px 16px}#sheet footer{padding:10px 20px max(14px,env(safe-area-inset-bottom))}#sheet footer .pill{padding:0 14px}
 }
 @media(max-width:374px){.acts .pill{padding:0 8px}}
-@media(max-width:344px){.acts{gap:2px}.acts .pill{padding:0 5px;gap:2px;font-size:12px}header{gap:4px}.logo{font-size:14px;gap:4px}}
+@media(max-width:374px){.logo::before{display:none}}
+@media(max-width:344px){#swap,#guest{font-size:12px;padding:3px 4px}.acts{gap:2px}.acts .pill{padding:0 5px;gap:2px;font-size:12px}header{gap:4px}.logo{font-size:14px;gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -166,9 +183,10 @@ header>*{pointer-events:auto}
 <canvas id="hand" aria-hidden="true"></canvas>
 <header>
   <a class="logo" href="https://favorbook.co.kr/">최애의 책방<small>베타</small></a>
-  <form id="search" role="search"><input id="find" type="search" placeholder="최애, 책, 작가 찾기" aria-label="최애 이름, 책 제목, 작가 찾기" aria-controls="guide" aria-expanded="false" autocomplete="off" enterkeyhint="search"></form>
+  <form id="search" role="search"><input id="find" type="search" placeholder="최애, 책, 작가 찾기" aria-label="최애 이름, 책 제목, 작가 찾기" aria-controls="guide" aria-expanded="false" autocomplete="off" enterkeyhint="search"><button id="unfind" type="button" aria-label="검색 닫기">×</button></form>
   <div class="acts">
     <a class="pill" id="lang" href="../en/bookstore/" hreflang="en">EN</a>
+    <button class="pill" id="lens" type="button" aria-label="최애, 책, 작가 찾기"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M12.5 12.5 16 16"/></svg></button>
     <button class="pill" id="night" type="button">심야 책방</button>
     <button class="pill" id="marks" type="button" aria-expanded="false">책갈피 <b>0</b></button>
     <button class="pill" id="map" type="button" aria-expanded="false">매장 안내</button>
@@ -188,7 +206,8 @@ header>*{pointer-events:auto}
 <button class="flip" id="after" type="button" aria-label="다음 책">→</button>
 <section id="sheet" role="dialog" aria-labelledby="bt">
   <div class="in"></div>
-  <footer><button class="pill" id="mark" type="button"></button><a class="pill" id="borrow" target="_blank" rel="noopener">도서관에서 찾기</a><a class="pill y" id="buy" target="_blank" rel="noopener">도서 정보(예스24)</a></footer>
+  <div class="in" id="lib" hidden></div>
+  <footer><button class="pill" id="mark" type="button"></button><button class="pill" id="borrow" type="button" aria-controls="lib" aria-expanded="false">도서관에서 찾기</button><a class="pill y" id="buy" target="_blank" rel="noopener">도서 정보(예스24)</a></footer>
   <button class="x" id="close" type="button" aria-label="책 내려놓기">×</button>
 </section>
 <div id="load"><p>최애의 책방</p><span>책을 꽂는 중이에요</span><i></i></div>
