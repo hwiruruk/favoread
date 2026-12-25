@@ -2117,7 +2117,7 @@ _kept_detail_files = set()
 for name, info in celebs.items():
     detail = {}
     for b in info['books']:
-        d = {k: b[k] for k in ('comment', 'source', 'link') if b.get(k)}
+        d = {k: b[k] for k in ('comment', 'comment_en', 'source', 'link') if b.get(k)}
         if d:
             detail[b['title']] = d
     # share/*.html과 동일하게, 디스크에는 원문 그대로 저장하고 URL만
@@ -7376,8 +7376,45 @@ EN_SEARCH_JS = """<script>
 
 # 상단 메뉴는 새 디자인 영문 페이지들과 같은 것을 쓴다.
 _v2_lang = 'en'
-_en_home_nav = _v2_nav()
+_en_home_nav = '<a class="new" href="' + EN_BASE + 'bookstore/">Bookstore<sup>Beta</sup></a>' + _v2_nav()
 _v2_lang = 'ko'
+
+
+def _en_showcase():
+    """한국어 메인(index.html)의 첫 화면 슬라이드를 그대로 가져와 글만 영어로 바꾼다."""
+    with open('index.html', encoding='utf-8') as f:
+        m = re.search(r'  <section id="showcase".*?</section>\n', f.read(), re.S)
+    if not m:
+        return ''
+    html = m.group(0)
+    for ko, en in (
+        ('최애의 책방과 독서 취향 매칭', 'My Bias Bookstore and Book Match'),
+        ('최애의 책방 베타, 스타들의 책장을 걸어 다니며 구경하기', 'My Bias Bookstore, beta. Walk around the stars’ bookshelves'),
+        ('</u>최애의 책방<em>베타</em>', '</u>My Bias Bookstore<em>Beta</em>'),
+        ('영업 중', 'Open'),
+        ('스타들의 책장을 걸어 다니며 구경해 보세요', 'Walk around the stars’ bookshelves'),
+        ('책방 들어가기 →', 'Enter the bookstore →'),
+        ('나랑 독서취향이 비슷한<br>연예인은 누구?', 'Which celebrity<br>reads like you?'),
+        ('표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.', 'Pick a book cover 10 times and we’ll find the star who shares your taste.'),
+        ('독서 취향 매칭 시작 →', 'Start Book Match →'),
+        ('약 1분 · 로그인 없음', 'About 1 minute · No login'),
+        ('첫 번째, 최애의 책방', 'First, My Bias Bookstore'),
+        ('두 번째, 독서 취향 매칭', 'Second, Book Match'),
+        ('href="/bookstore/"', 'href="/en/bookstore/"'),
+        ('href="/match/"', 'href="/en/match/"'),
+    ):
+        html = html.replace(ko, en)
+    if re.search('[가-힣]', html):
+        print('⚠️ 영문 메인 슬라이드에 한국어가 남아 있습니다 — _en_showcase()의 번역을 고쳐 주세요')
+    return html + '\n'
+
+
+_en_show = _en_showcase()
+_EN_LEAD = (
+    '    <p lang="mul" class="text-muted" style="margin:10px 0 0;font-size:13px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px">'
+    '<span lang="ko" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/kr.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">최애의 독서</span><span lang="ja" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/jp.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">推しの読書</span><span lang="zh-Hans" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/cn.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">爱豆读书</span><span lang="id" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/id.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">Buku Bias Favoritku</span><span lang="vi" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/vn.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">Sách Bias Đọc</span>'+ '</p>\n'
+    '    <p class="text-muted text-sm sm:text-base mt-5 max-w-xl mx-auto px-4 word-break-keep">Verified reading lists from Korean stars — K-pop idols (BTS, IVE, NewJeans, SEVENTEEN), K-drama and K-movie actors, film directors and musicians — sourced from interviews, YouTube, and SNS.</p>\n'
+)
 
 en_index = (
     '<!DOCTYPE html>\n'
@@ -7449,6 +7486,7 @@ en_index = (
     '  </style>\n'
     '  <link rel="stylesheet" href="' + V2_ASSETS + 'home.css">\n'
     '  <link rel="stylesheet" href="' + V2_ASSETS + 'tailwind.css">\n'
+    '  <link rel="stylesheet" href="' + V2_ASSETS + 'showcase.css">\n'
     '</head>\n'
     '<body class="font-serif relative selection:bg-neo-yellow selection:text-ink">\n'
     '\n'
@@ -7461,6 +7499,7 @@ en_index = (
     '<!-- Scroll-spy 사이드 탭 (데스크탑) -->\n'
     '<nav id="side-tabs" class="hidden md:flex fixed left-4 lg:left-6 top-1/2 -translate-y-1/2 z-30 flex-col gap-2 pointer-events-auto">\n'
     '  <a href="#hero" data-spy="hero" class="spy-tab active">Home</a>\n'
+    + ('  <a href="#showcase" data-spy="showcase" class="spy-tab">Bookstore</a>\n' if _en_show else '') +
     '  <a href="#search" data-spy="search" class="spy-tab">Search</a>\n'
     + ('  <a href="#featured" data-spy="featured" class="spy-tab">Trending</a>\n' if _en_feat else '')
     + '  <a href="#celebs" data-spy="celebs" class="spy-tab">Celebs</a>\n'
@@ -7471,6 +7510,7 @@ en_index = (
     '<nav id="top-tabs" class="md:hidden sticky top-0 z-30 bg-paper border-b-2 border-ink">\n'
     '  <div class="flex overflow-x-auto gap-2 px-3 py-2 scrollbar-hide">\n'
     '    <a href="#hero" data-spy="hero" class="spy-tab active">Home</a>\n'
+    + ('    <a href="#showcase" data-spy="showcase" class="spy-tab">Bookstore</a>\n' if _en_show else '') +
     '    <a href="#search" data-spy="search" class="spy-tab">Search</a>\n'
     + ('    <a href="#featured" data-spy="featured" class="spy-tab">Trending</a>\n' if _en_feat else '')
     + '    <a href="#celebs" data-spy="celebs" class="spy-tab">Celebs</a>\n'
@@ -7478,15 +7518,13 @@ en_index = (
     '  </div>\n'
     '</nav>\n'
     '\n'
-    '<main class="max-w-5xl mx-auto px-4 sm:px-6 py-12 md:py-24 flex flex-col gap-12 md:gap-16">\n'
+    '<main id="app-root" class="' + ('has-showcase ' if _en_show else '') + 'max-w-5xl mx-auto px-4 sm:px-6 py-12 md:py-24 flex flex-col gap-12 md:gap-16">\n'
     '\n'
     '  <header id="hero" class="hero-home flex flex-col items-center">\n'
     '    <p class="eyebrow">Archive of their reads</p>\n'
     '    <h1>My Bias Book</h1>\n'
     '    <p class="tagline">What your fave K-pop idol or K-drama actor is reading</p>\n'
-    '    <p lang="mul" class="text-muted" style="margin:10px 0 0;font-size:13px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px">'
-    '<span lang="ko" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/kr.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">최애의 독서</span><span lang="ja" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/jp.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">推しの読書</span><span lang="zh-Hans" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/cn.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">爱豆读书</span><span lang="id" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/id.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">Buku Bias Favoritku</span><span lang="vi" style="display:inline-flex;align-items:center;gap:6px"><img src="' + BASE + 'assets/flags/vn.svg" alt="" width="20" height="15" style="border:1px solid rgba(0,0,0,.25)">Sách Bias Đọc</span>'+ '</p>\n'
-    '    <p class="text-muted text-sm sm:text-base mt-5 max-w-xl mx-auto px-4 word-break-keep">Verified reading lists from Korean stars — K-pop idols (BTS, IVE, NewJeans, SEVENTEEN), K-drama and K-movie actors, film directors and musicians — sourced from interviews, YouTube, and SNS.</p>\n'
+    + ('' if _en_show else _EN_LEAD) +
     '    <div class="count flex items-center gap-2">\n'
     '      <span id="status-dot" class="w-2 h-2 rounded-full"></span>\n'
     '      <span>' + format(len(en_celeb_pages), ',') + ' STARS ⭐ · '
@@ -7495,9 +7533,11 @@ en_index = (
                   for b in celebs[n]['books'] if b.get('title_en')}), ',')
     + ' BOOKS 📚</span>\n'
     '    </div>\n'
-    + en_hero_links +
+    + ('' if _en_show else en_hero_links) +
     '  </header>\n'
     '\n'
+    # 슬라이드가 첫 화면에 들어오도록 소개 문단과 바로가기는 그 아래에 둔다
+    + ((_en_show + '  <div class="text-center">\n' + _EN_LEAD + en_hero_links + '  </div>\n\n') if _en_show else '')
     + EN_SEARCH_SECTION
     + en_featured_html
     + '  <script type="application/json" id="en-search-books-data">' + json.dumps(en_search_books, ensure_ascii=False) + '</script>\n'

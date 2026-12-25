@@ -4,6 +4,14 @@ import * as T from './vendor/three-0.188.min.js';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
+// 영문판(en/bookstore/)도 이 파일을 쓴다. 화면 글은 tr(한국어, 영어)로 적고, 그림과 데이터는 이 파일 자리를 기준으로 찾는다
+const EN = root.lang === 'en', tr = (ko, en) => EN ? en : ko;
+const HERE = new URL('.', import.meta.url).href, SITE = new URL('..', import.meta.url).href;
+const names = {};                                      // 한국어 이름 → 영어 이름
+const nm = n => EN && names[n] || n;
+const tt = b => EN && b.te?.replace(/\s*\*$/, '') || b.t, au = b => EN && b.ae || b.a, about = b => EN ? b.be : b.b;
+const shelfOf = n => tr(`${n}의 책장`, `${n}’s shelf`), copies = n => tr(`${n}권`, `${n} book${n === 1 ? '' : 's'}`);
+const split = full => { const m = /^(.+?) ?\((.+)\)$/.exec(full); return { name: m ? m[1] : full, group: m ? m[2].replace(/\)\s*\(/g, ', ') : '' }; };
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -144,7 +152,7 @@ function buildRoom() {
   slab(shop, mat.wood, .06, .05, F - B, L, 2.45, (F + B) / 2);
   // 벽 간판
   sign(shop, 2.6, .62, -.8, 3.32, B + .02, (g, w, h, p) => {
-    const tw = text(g, '최애의 책방', w / 2 + .12, h / 2, .36, { weight: 500, color: p.ink });
+    const tw = text(g, tr('최애의 책방', 'My Bias Bookstore'), w / 2 + .12, h / 2, tr(.36, .25), { weight: 500, color: p.ink });
     g.beginPath(); g.arc(w / 2 + .12 - tw / 2 - .17, h / 2, .075, 0, 7);
     g.fillStyle = '#fde047'; g.fill(); g.strokeStyle = p.ink; g.lineWidth = .007; g.stroke();
   }, true);
@@ -172,16 +180,16 @@ function buildTable() {
   slab(table, mat.wood, .9, .27, .015, 0, .43, -.5);
   slab(table, mat.wood, .012, .3, .012, 0, .15, -.5, { cast: false });
   sign(table, .9, .27, 0, .43, -.491, (g, w, h, p) => {
-    text(g, '최애들이 가장 많이 읽은 책', w / 2, .105, .062, { color: p.ink });
-    text(g, `스타 ${DB.stars}명의 책장에서 가장 자주 만난 18권`, w / 2, .19, .031, { font: '"KoPubWorld Dotum"', weight: 500, color: p.soft });
+    text(g, tr('최애들이 가장 많이 읽은 책', 'Most read by the stars'), w / 2, .105, .062, { color: p.ink });
+    text(g, tr(`스타 ${DB.stars}명의 책장에서 가장 자주 만난 18권`, `18 books found on the most shelves of ${DB.stars} stars`), w / 2, .19, .031, { font: '"KoPubWorld Dotum"', weight: 500, color: p.soft });
   });
 }
 
 const stops = [], WINDOW = 7;                          // 0 매대, 1~6 책장, 7 창가
 
 /* ── 창밖 풍경: 계절은 달력, 날씨는 서울의 지금 날씨를 따른다 ── */
-const SEASON = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' };
-const WEATHER = { clear: '맑음', cloud: '흐림', rain: '비', snow: '눈' };
+const SEASON = tr({ spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }, { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' });
+const WEATHER = tr({ clear: '맑음', cloud: '흐림', rain: '비', snow: '눈' }, { clear: 'Clear', cloud: 'Cloudy', rain: 'Rain', snow: 'Snow' });
 const monthSeason = () => ['winter', 'spring', 'summer', 'autumn'][Math.floor((new Date().getMonth() + 1) % 12 / 3)];
 let live = null, picked = {};
 const scenery = {};
@@ -202,9 +210,9 @@ async function liveWeather() {                         // 못 받아 오면 계�
 }
 function paintSky() {
   const own = Object.keys(picked).length, chip = (k, v, t, on) => `<button type="button" data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
-  $('sky').innerHTML = `<div>${chip('now', 1, '지금', !own)}${Object.entries(SEASON).map(([k, t]) => chip('season', k, t, scenery.season === k)).join('')}</div>
+  $('sky').innerHTML = `<div>${chip('now', 1, tr('지금', 'Now'), !own)}${Object.entries(SEASON).map(([k, t]) => chip('season', k, t, scenery.season === k)).join('')}</div>
     <div>${Object.entries(WEATHER).map(([k, t]) => chip('weather', k, t, scenery.weather === k)).join('')}</div>
-    <p>${own ? '골라 본 풍경' : live ? '서울의 지금 날씨' : '계절에 맞춘 풍경'}</p>`;
+    <p>${own ? tr('골라 본 풍경', 'The view you picked') : live ? tr('서울의 지금 날씨', 'Seoul weather right now') : tr('계절에 맞춘 풍경', 'A view for the season')}</p>`;
 }
 const outside = new T.Group();
 const ball = new T.SphereGeometry(1, 24, 16), hull = new T.MeshBasicMaterial({ color: '#2a2925', side: T.BackSide });
@@ -399,8 +407,8 @@ function buildBay(s, i) {
   slab(g, mat.wood, W + .12, .05, D + .05, 0, 2.685, -D / 2 + .02);
   slab(g, mat.wood, .98, .25, .02, 0, TOP + .2, .005);
   sign(g, .98, .25, 0, TOP + .2, .0165, (c, w, h, p) => {
-    text(c, `${bay.s.name}의 책장`, w / 2, .1, .1, { color: p.ink, max: .86 });
-    text(c, [bay.s.group, `${bay.s.count}권`].filter(Boolean).join('  ·  '), w / 2, .198, .044, { font: '"Space Grotesk"', weight: 700, color: p.soft, max: .86 });
+    text(c, shelfOf(bay.s.name), w / 2, .1, .1, { color: p.ink, max: .86 });
+    text(c, [bay.s.group, copies(bay.s.count)].filter(Boolean).join('  ·  '), w / 2, .198, .044, { font: '"Space Grotesk"', weight: 700, color: p.soft, max: .86 });
   });
   // 간판을 비추는 작은 등
   slab(g, mat.yellow, .5, .035, .05, 0, 2.64, .13);
@@ -413,7 +421,7 @@ function buildBay(s, i) {
 let DB;
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 const memo = fn => { const m = new Map(); return k => m.get(k) ?? (m.set(k, fn(k)), m.get(k)); };
-const file = (k, n) => `img/${k}${String(n).padStart(2, '0')}.webp`;
+const file = (k, n) => `${HERE}img/${k}${String(n).padStart(2, '0')}.webp`;
 const coverSheet = memo(n => image(file('c', n)));
 const rowMat = new Map();
 // 책등 한 줄을 그림 한 장으로. 책등 사진이 없는 책은 표지 색 위에 제목을 세로로 적는다
@@ -430,7 +438,7 @@ function spineMat(sheet, ids) {
       g.save(); g.translate(j * 56 + 28, 40); g.scale((56 / b.k) / (760 / b.h), 1); g.rotate(Math.PI / 2);
       g.fillStyle = r * .3 + gg * .59 + bb * .11 > 140 ? '#1a1a1a' : '#fbfaf6';
       g.font = '700 34px "KoPubWorld Batang",serif'; g.textBaseline = 'middle';
-      let t = b.t; while (g.measureText(t).width > 650) t = t.replace(/…?$/, '').slice(0, -1) + '…';
+      let t = tt(b); while (g.measureText(t).width > 650) t = t.replace(/…?$/, '').slice(0, -1) + '…';
       g.fillText(t, 0, 0); g.restore();
     });
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
@@ -447,9 +455,9 @@ function coverMat(id, sheet, j) {
     else {                                             // 표지를 못 받으면 표지 색 위에 제목을 적는다
       g.fillStyle = b.c; g.fillRect(0, 0, 275, 400); g.fillStyle = '#fbfaf6'; g.fillRect(24, 60, 227, 190);
       g.fillStyle = '#111'; g.textAlign = 'center'; g.font = '700 27px "KoPubWorld Batang",serif';
-      const out = ['']; for (const ch of b.t) { if (g.measureText(out.at(-1) + ch).width > 195) out.push(''); out[out.length - 1] += ch; }
+      const out = ['']; for (const ch of tt(b)) { if (g.measureText(out.at(-1) + ch).width > 195) out.push(''); out[out.length - 1] += ch; }
       out.slice(0, 4).forEach((l, i, a) => g.fillText(l.trim(), 137, 150 - (a.length - 1) * 18 + i * 37));
-      g.font = '500 17px "KoPubWorld Dotum",sans-serif'; g.fillText(b.a.slice(0, 16), 137, 234);
+      g.font = '500 17px "KoPubWorld Dotum",sans-serif'; g.fillText(au(b).slice(0, 16), 137, 234);
     }
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
     return new T.MeshLambertMaterial({ map: tex });
@@ -533,12 +541,12 @@ function fillTable() {
 
 /* ── 손님 책장: 기본 여섯 명 말고도 홈페이지에 있는 누구든 불러와 꽂는다 ──
    홈의 data.json 을 그대로 읽으므로 새로 올라온 사람과 책도 바로 나온다. 표지는 예스24에서 받는다. */
-const DATA = '../';
+const DATA = SITE;
 const once = fn => { let p; return () => p ??= fn().catch(e => { p = null; throw e; }); };
 const getJSON = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
 const people = once(async () => {
   const { celebs } = await getJSON(DATA + 'data.json'), readers = new Map();
-  for (const n in celebs) for (const b of celebs[n].books) { const l = readers.get(b.title) || []; if (!l.includes(n)) l.push(n); readers.set(b.title, l); }
+  for (const n in celebs) for (const b of celebs[n].books) { names[n] = celebs[n].nameEn; const l = readers.get(b.title) || []; if (!l.includes(n)) l.push(n); readers.set(b.title, l); }
   return { celebs, readers };
 });
 const extras = once(async () => {
@@ -564,7 +572,7 @@ async function liveSpines(sheet, ids) {
 let liveNo = 0;
 async function starShelf(full) {
   const [{ celebs, readers }, { blurbs, info }, said] = await Promise.all([people(), extras(),
-    getJSON(`${DATA}data/detail/${encodeURIComponent(full)}.json`).catch(() => ({}))]);
+    detail(full)]);
   const list = [...new Map(celebs[full].books.map(b => [b.title, b])).values()], notes = {};
   const size = await Promise.all(list.map(b => list.length <= 24 ? soon(Promise.all([remote(b.coverUrl), remote(b.spineUrl).then(thin)]), 5000) : null));
   const ids = list.map((b, i) => {
@@ -574,11 +582,11 @@ async function starShelf(full) {
       const h = .4 + .05 * rnd(t), who = readers.get(t);
       id = DB.books.push({ t, a: b.author || '', p: b.publisher || '', h, w: h * clamp(cov ? cov.naturalWidth / cov.naturalHeight : .69, .55, .95),
         k: clamp(sp ? h * sp.naturalWidth / sp.naturalHeight * 1.4 : x.pages ? .016 + x.pages * .00006 : .028 + .014 * rnd(t, 't'), .026, .085),
-        c: /^#[0-9a-f]{6}$/i.test(b.spineColor) ? b.spineColor : ['#d9d4c7', '#c8d3cf', '#d8c6b8', '#c5c9d6'][rnd(t, 'c') * 4 | 0], v: 1, r: who.slice(0, 14), n: who.length,
+        c: /^#[0-9a-f]{6}$/i.test(b.spineColor) ? b.spineColor : ['#d9d4c7', '#c8d3cf', '#d8c6b8', '#c5c9d6'][rnd(t, 'c') * 4 | 0], v: 1, te: b.title_en, ae: b.author_en, be: blurbs[t]?.en, r: who.slice(0, 14), n: who.length,
         g: (/yes24\.com\/goods\/(\d+)/.exec(b.coverUrl) || [])[1], b: blurbs[t]?.ko, d: x.publishDate?.slice(0, 4), q: x.pages }) - 1;
     }
     Object.assign(DB.books[id], { cu: b.coverUrl, su: b.spineUrl });
-    if (said[t]?.comment) notes[id] = { k: said[t].comment, u: said[t].source || '' };
+    const say = said[t]?.[tr('comment', 'comment_en')]; if (say) notes[id] = { k: say };
     return id;
   });
   const B = id => DB.books[id], weight = id => (notes[id] ? 6 : 0) + Math.min(B(id).n, 12), INNER = 1.46, ROOM = INNER * .95, GAP = .0015;
@@ -594,8 +602,7 @@ async function starShelf(full) {
     let x = -used / 2;
     return { sheet: { id: 'live' + liveNo++, live: 1, n: Math.max(1, order.length) }, b: order.map(id => { const f = faces.includes(id), w = f ? wide(id) : B(id).k + GAP, at = x + w / 2; x += w; return [id, at, f ? 1 : 0]; }) };
   });
-  const m = /^(.+?)\((.+)\)$/.exec(full);
-  return { name: m ? m[1] : full, group: m ? m[2].replace(/\)\(/g, ', ') : '', full, count: ids.length, notes, pages: Array.from({ length: pages }, (_, p) => out.filter((_, i) => i % pages === p)) };
+  return { ...split(nm(full)), full, count: ids.length, notes, pages: Array.from({ length: pages }, (_, p) => out.filter((_, i) => i % pages === p)) };
 }
 let bringing = 0;
 async function bringStar(full, title) {                // 지금 선 자리의 책장을 그 사람 것으로 바꾼다
@@ -604,12 +611,12 @@ async function bringStar(full, title) {                // 지금 선 자리의 �
   if (i < 0) {
     const job = ++bringing, spot = at >= 1 && at <= bays.length ? at : 1;
     if (at !== spot) go(spot);
-    $('where').textContent = '책장을 채우는 중이에요';
-    let s; try { s = await starShelf(full); } catch (e) { console.error(e); if (job === bringing) { label(); $('where').textContent = '책장을 불러오지 못했어요'; } return; }
+    $('where').textContent = tr('책장을 채우는 중이에요', 'Filling the shelf…');
+    let s; try { s = await starShelf(full); } catch (e) { console.error(e); if (job === bringing) { label(); $('where').textContent = tr('책장을 불러오지 못했어요', 'Could not load this shelf'); } return; }
     if (job !== bringing) return;
     i = spot - 1; const bay = bays[i];
     bay.s.pages.flat().forEach(r => { const m = r.sheet.live && rowMat.get(r.sheet.id); if (m) { m.map?.dispose(); m.dispose(); rowMat.delete(r.sheet.id); } });
-    drop(); DB.shelves[i] = bay.s = s; bay.page = 0; stops[spot] = s.name + '의 책장';
+    drop(); DB.shelves[i] = bay.s = s; bay.page = 0; stops[spot] = shelfOf(s.name);
     index(); fillBay(bay); signs.forEach(f => f()); touch();
   }
   const u = new URL(location); u.searchParams.set('star', full); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
@@ -649,10 +656,10 @@ function label() {
   const pages = win ? 1 : bay ? bay.s.pages.length : DB.table.length, page = bay ? bay.page : stack.page;
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
-  $('swap').hidden = pages < 2; $('guest').hidden = !bay;
-  $('swap').textContent = `${at ? '책 바꿔 꽂기' : '다른 책 보기'} ${page + 1}/${pages}`;
+  $('swap').hidden = pages < 2; $('guest').hidden = !bay; showStamps();
+  $('swap').textContent = `${at ? tr('책 바꿔 꽂기', 'More books') : tr('다른 책 보기', 'More books')} ${page + 1}/${pages}`;
   const here = win ? [] : bay ? bay.books : stack.books;
-  $('list').innerHTML = here.map((o, i) => `<li><button type="button" data-i="${i}">${esc(o.userData.b.t)}, ${esc(o.userData.b.a)}</button></li>`).join('');
+  $('list').innerHTML = here.map((o, i) => `<li><button type="button" data-i="${i}">${esc(tt(o.userData.b))}, ${esc(au(o.userData.b))}</button></li>`).join('');
 }
 function swap(page) {
   drop();
@@ -688,7 +695,7 @@ const mine = o => o && (o.userData.flat ? at === 0 : o.userData.bay === bays[at 
 function hold(o, x, y) {
   if (hot !== o) {
     drop(); hot = o; o.userData.to = 1; moving.add(o); dress(o);
-    $('tip').innerHTML = `${esc(o.userData.b.t)}<small>${esc(o.userData.b.a)}</small>`;
+    $('tip').innerHTML = `${esc(tt(o.userData.b))}<small>${esc(au(o.userData.b))}</small>`;
   }
   const t = $('tip'); t.classList.add('on');
   t.style.transform = `translate(${clamp(x + 18, 8, innerWidth - t.offsetWidth - 8)}px,${clamp(y - t.offsetHeight - 14, 70, innerHeight)}px)`;
@@ -700,57 +707,106 @@ function drop() {
 }
 
 /* ── 책 펼쳐 보기 ── */
+// 읽은 사람 한 줄: 이름(누르면 그 책장으로)과 출처. 출처는 홈과 같은 data/detail/이름.json 에 있다
+const reader = (n, here) => `<li data-n="${esc(n)}">${n === here ? `<span>${esc(nm(n))}</span>` : `<button type="button" data-star="${esc(n)}" title="${esc(tr(n + '의 책장으로', 'Go to ' + shelfOf(nm(n))))}">${esc(nm(n))}</button>`}<span class="cite"></span></li>`;
+const detail = memo(n => getJSON(`${DATA}data/detail/${encodeURIComponent(n.replace(/[/\\]/g, '_'))}.json`).catch(() => ({})));
+const SITES = [[/(^|\.)(youtube\.com|youtu\.be)$/, tr('유튜브', 'YouTube')], [/(^|\.)(x|twitter)\.com$/, 'X'], [/(^|\.)instagram\.com$/, tr('인스타그램', 'Instagram')], [/(^|\.)weverse\.io$/, tr('위버스', 'Weverse')], [/(^|\.)threads\.(net|com)$/, tr('스레드', 'Threads')], [/(^|\.)tiktok\.com$/, tr('틱톡', 'TikTok')], [/(^|\.)blog\.naver\.com$/, tr('네이버 블로그', 'Naver Blog')], [/(^|\.)yes24\.com$/, tr('예스24', 'Yes24')], [/(^|\.)aladin\.co\.kr$/, tr('알라딘', 'Aladin')]];
+function cite(src) {
+  if (!src) return '';
+  let u; try { u = /^https?:\/\/\S+$/.test(src.trim()) && new URL(src.trim()); } catch { /* 주소가 아닌 글 */ }
+  if (!u) return tr(`출처: ${esc(src)}`, /^\(?팬 제보/.test(src) ? 'Source: fan tip' : `Source: <span lang="ko">${esc(src)}</span>`);
+  const host = u.hostname.replace(/^(www|m)\./, '');
+  return `<a href="${esc(u.href)}" target="_blank" rel="noopener">${tr('출처', 'Source')}: ${esc(SITES.find(([re]) => re.test(host))?.[1] || host)} ↗</a>`;
+}
+function fillSources(title) {
+  $('sheet').querySelectorAll('.who li').forEach(li => detail(li.dataset.n).then(d => { li.lastElementChild.innerHTML = cite(d[title]?.source); }));
+}
 let opened = null;
 const marks = new Set(store.get('favorbook-store-marks', []));
-function openBook(o) {
-  if (opened) return;
+// 펼친 채로 옆 책 보기. 같은 책장의 책을 꽂힌 순서대로 넘기고, 끝에 닿으면 다음 책으로 바꿔 꽂는다
+let gone = null;                                       // 옆으로 밀려 나가는 책
+const roomFor = () => innerWidth > 720 ? innerWidth - Math.min(420, innerWidth * .44) - 24 : innerWidth;
+const groupOf = u => u.flat ? stack : u.bay;
+function placeOf(o) {                                  // 책장 전체에서 몇 번째 책인지
+  const g = groupOf(o.userData), sizes = g === stack ? DB.table.map(p => p.b.length) : g.s.pages.map(p => p.reduce((n, r) => n + r.b.length, 0));
+  const sum = l => l.reduce((a, b) => a + b, 0);
+  return { n: sum(sizes.slice(0, g.page)) + g.books.indexOf(o) + 1, all: sum(sizes), pages: sizes.length };
+}
+function turn(dir) {
+  if (!opened || !opened.to || fly) return;
+  const g = groupOf(opened.o.userData), { all, pages } = placeOf(opened.o);
+  if (all < 2) { opened.side = 0; dirty = true; return; }
+  let o = g.books[g.books.indexOf(opened.o) + dir];
+  opened.o.visible = true;
+  if (!o) {
+    if (pages > 1) swap((g.page + dir + pages) % pages);
+    o = g.books.at(dir > 0 ? 0 : -1);
+  }
+  openBook(o, dir);
+}
+function openBook(o, dir = 0) {
+  if (opened && !dir) return;
+  const before = opened, far = roomFor();
+  if (gone) { palm.remove(gone.copy); gone = null; }
+  if (before) gone = { copy: before.copy, b: before.o.userData.b, side: before.side, to: -dir * far };
   const u = o.userData, b = u.b;
   o.updateWorldMatrix(true, false);
   const copy = new T.Mesh(o.geometry, o.material);
   o.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
   drop(); dress(o).then(() => { copy.material = o.material; dirty = true; });
   palm.add(copy); o.visible = false; touch();
-  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, spin: .14, tilt: .03, focus: document.activeElement };
+  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: dir ? 1 : 0, to: 1, side: dir * far, focus: before ? before.focus : document.activeElement };
+  const g = groupOf(u), i = g.books.indexOf(o), place = placeOf(o);
+  [g.books[i - 1], g.books[i + 1]].forEach(x => x && dress(x));       // 옆 책 표지를 미리 받아 둔다
+  $('before').hidden = $('after').hidden = place.all < 2;
   const bay = u.bay?.s, note = bay?.notes[u.id];
-  const others = b.r.filter(r => r !== bay?.full).slice(0, 10), more = b.n - others.length - (bay ? 1 : 0);
+  const who = [...(bay ? [bay.full] : []), ...b.r.filter(r => r !== bay?.full)].slice(0, 10), more = b.n - who.length;
   $('sheet').firstElementChild.innerHTML = `
-    <p class="from">${bay ? esc(bay.name) + '의 책장에서' : '최애들이 가장 많이 읽은 책'}</p>
-    <h2 id="bt">${esc(b.t)}</h2>
-    <p class="au">${esc(b.a)}</p>
-    <p class="pub">${esc([b.p, b.d && b.d + '년', b.q && b.q + '쪽'].filter(Boolean).join(' · '))}</p>
+    <p class="from">${bay ? esc(tr(bay.name + '의 책장에서', 'From ' + shelfOf(bay.name))) : tr('최애들이 가장 많이 읽은 책', 'Most read by the stars')}${place.all > 1 ? ` <span>${place.n}/${place.all}</span>` : ''}</p>
+    <h2 id="bt">${esc(tt(b))}</h2>${EN && b.te && b.te !== b.t ? `
+    <p class="pub"><span lang="ko">${esc(b.t)}</span>${/\*$/.test(b.te) ? ' · English title is machine-translated' : ''}</p>` : ''}
+    <p class="au">${esc(au(b))}</p>
+    <p class="pub">${esc([tr(b.p, ''), b.d && tr(b.d + '년', b.d), b.q && tr(b.q + '쪽', b.q + ' pages')].filter(Boolean).join(' · '))}</p>
     <section id="lib" hidden></section>
-    ${b.b ? `<h3>어떤 책인가요</h3><p class="tx">${esc(b.b)}</p>` : ''}
-    ${note ? `<h3>${esc(withJosa(bay.name))} 이 책</h3><p class="tx">${esc(note.k)}</p>${/^https?:/.test(note.u) ? `<a class="src" href="${esc(note.u)}" target="_blank" rel="noopener">출처 보기</a>` : ''}` : ''}
-    <h3>${b.n > 1 ? `이 책을 읽은 최애 ${b.n}명` : '이 책을 읽은 최애'}</h3>
-    <div class="who">${bay ? `<span>${esc(bay.full)}</span>` : ''}${others.map(r => {
-      return `<button type="button" data-star="${esc(r)}">${esc(r)}</button>`;
-    }).join('')}${more > 0 ? `<span>외 ${more}명</span>` : ''}</div>`;
+    ${about(b) ? `<h3>${tr('어떤 책인가요', 'About the book')}</h3><p class="tx">${esc(about(b))}</p>` : ''}
+    ${note ? `<h3>${esc(tr(withJosa(bay.name) + ' 이 책', bay.name + ' and this book'))}</h3><p class="tx">${esc(note.k)}</p>` : ''}
+    <h3>${b.n > 1 ? tr(`이 책을 읽은 최애 ${b.n}명`, `Read by ${b.n} stars`) : tr('이 책을 읽은 최애', 'Read by')}</h3>
+    <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}`;
+  fillSources(b.t);
+  if (more > 0) $('more').onclick = async e => {
+    const btn = e.target; btn.disabled = true;
+    try {
+      const { readers } = await people(); if (!btn.isConnected) return;
+      btn.previousElementSibling.insertAdjacentHTML('beforeend', (readers.get(b.t) || []).filter(n => !who.includes(n)).map(n => reader(n)).join(''));
+      btn.remove(); fillSources(b.t);
+    } catch { btn.disabled = false; btn.textContent = tr('불러오지 못했어요. 다시 누르기', 'Could not load. Tap to retry'); }
+  };
   $('sheet').firstElementChild.scrollTop = 0;
   $('borrow').setAttribute('aria-expanded', false);
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
-  document.body.classList.add('open'); $('close').focus({ preventScroll: true });
+  document.body.classList.add('open');
+  if (!dir) $('close').focus({ preventScroll: true });
+  else if (!still) $('sheet').firstElementChild.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
 }
 function closeBook() {
   if (!opened || !opened.to) return;
   opened.to = 0; document.body.classList.remove('open');
   opened.focus?.focus?.({ preventScroll: true }); dirty = true;
 }
-function heldPose() {                                  // 화면 빈 곳 한가운데에 책을 든다
-  const wide = innerWidth > 720, { b } = opened.o.userData;
-  const panel = wide ? Math.min(420, innerWidth * .44) + 24 : 0;
+function heldPose(b = opened.o.userData.b, side = opened.side) {                                  // 화면 빈 곳 한가운데에 책을 든다
+  const wide = innerWidth > 720, panel = innerWidth - roomFor();
   const cx = wide ? (innerWidth - panel) / innerWidth - 1 : 0, cy = wide ? 0 : .5;
   const tan = Math.tan(camera.fov * Math.PI / 360), a = innerWidth / innerHeight;
   const fh = wide ? .62 : .31, fw = wide ? .62 * (innerWidth - panel) / innerWidth : .6;
   const d = Math.max(b.h / (2 * tan * fh), b.w / (2 * tan * a * fw));
-  const p = new T.Vector3(cx * d * tan * a, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
-  const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(opened.tilt, opened.spin * -1, 0)))
-    .multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));
+  const p = new T.Vector3(cx * d * tan * a + side * 2 * d * tan / innerHeight, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
+  const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));       // 앞표지가 화면과 나란히
   return { p, q };
 }
 function paintMark() {
   const on = opened && marks.has(opened.o.userData.b.t);
-  $('mark').textContent = on ? '책갈피 빼기' : '책갈피';
+  $('mark').textContent = on ? tr('책갈피 빼기', 'Remove bookmark') : tr('책갈피', 'Bookmark');
   $('marks').lastElementChild.textContent = marks.size;
 }
 
@@ -761,7 +817,7 @@ const LIBRARY = false;                                  // 목록을 다 모으�
 const AREAS = '서울 경기 인천 부산 대구 광주 대전 울산 세종 강원 충북 충남 전북 전남 경북 경남 제주'.split(' ');
 const home = store.get('favorbook-store-area', { a: '서울', b: '' });
 const areaFile = {};
-const loadArea = a => areaFile[a] ||= fetch(`library/${a}.json`).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(e => { delete areaFile[a]; throw e; });
+const loadArea = a => areaFile[a] ||= fetch(`${HERE}library/${a}.json`).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(e => { delete areaFile[a]; throw e; });
 function openLibrary() {
   const box = $('lib');
   if (!box.hidden) { box.hidden = true; $('borrow').setAttribute('aria-expanded', false); return; }
@@ -799,7 +855,100 @@ async function showLibraries(b) {
   draw(8);
 }
 
+/* ── 방명록: 책장마다 도장을 찍는다 ──
+   글을 직접 쓰는 칸은 없다. 서버는 하트와 같은 tools/hearts-worker/ 이고, 키는 "s:이름|도장|책 제목"(책을 안 고르면 제목은 빈칸).
+   새 worker.js 를 배포하기 전에는 /guestbook 이 404라서 방명록 단추가 나오지 않는다. */
+const API = window.FAVOR_HEARTS_API || 'https://favorbook-hearts.twinwhee.workers.dev';
+const STAMPS = { want: ['💛', tr('읽고 싶어요', 'Want to read')], read: ['📖', tr('저도 읽었어요', 'I read it too')], ask: ['👀', tr('궁금해요', 'I’m curious')], love: ['👏', tr('취향이 좋아요', 'Great taste')] };
+const stamped = new Set(store.get('favorbook-store-stamps', [])), books = new Map();
+let guestOn = null, forBook = '';                       // 서버가 받는지, 고른 책
+const ago = t => {
+  const m = (Date.now() - t) / 6e4, r = new Intl.RelativeTimeFormat(tr('ko', 'en'), { numeric: 'auto' });
+  return m < 1 ? tr('방금', 'just now') : m < 60 ? r.format(-Math.floor(m), 'minute') : m < 1440 ? r.format(-Math.floor(m / 60), 'hour') : m < 43200 ? r.format(-Math.floor(m / 1440), 'day') : new Date(t).toLocaleDateString(tr('ko', 'en'));
+};
+const shelfHere = () => bays[at - 1]?.s;
+const keyOf = k => `s:${shelfHere().full}|${k}|${forBook}`;
+async function readBook(who) {
+  if (guestOn === false) return null;
+  if (!books.has(who)) books.set(who, fetch(`${API}/guestbook?who=${encodeURIComponent(who)}`).then(async r => {
+    if (r.status === 404 && guestOn === null) guestOn = false;
+    if (!r.ok) throw new Error(r.status);
+    guestOn = true; return r.json();
+  }));
+  try { return await books.get(who); } catch { books.delete(who); return null; }
+}
+async function showStamps() {                          // 책장 앞에 서면 보이는 단추
+  const s = shelfHere(), el = $('stamps');
+  if (!s || el.dataset.who !== s.full) el.hidden = true;
+  if (!s || !DB.shelves.includes(s)) return;
+  const d = await readBook(s.full);
+  if (!d || shelfHere() !== s) return;
+  const got = Object.entries(STAMPS).filter(([k]) => d.counts[k]).map(([k, [e]]) => `<span>${e} ${d.counts[k]}</span>`).join('');
+  el.innerHTML = `${tr('방명록', 'Guestbook')} ${got || `<span>${tr('첫 도장을 찍어 주세요', 'Leave the first stamp')}</span>`}`;
+  el.dataset.who = s.full; el.hidden = false;
+}
+async function guestbook() {
+  const s = shelfHere(), d = s && await readBook(s.full);
+  if (!d || panel !== 'book') return closeGuide();
+  const mineHere = s.pages.flat().flatMap(r => r.b.map(x => DB.books[x[0]])).sort((a, b) => tt(a).localeCompare(tt(b), tr('ko', 'en')));
+  forBook = '';
+  $('guide').innerHTML = `<h2>${esc(tr(`${s.name}의 책장 방명록`, `${s.name}’s guestbook`))}</h2>
+    <label class="hint" for="which">${tr('어떤 책에 남길까요?', 'Which book is it about?')}</label>
+    <select id="which"><option value="">${tr('책장 전체', 'The whole shelf')}</option>${mineHere.map(b => `<option value="${esc(b.t)}">${esc(tt(b))}</option>`).join('')}</select>
+    <div class="stamps">${Object.entries(STAMPS).map(([k, [e, t]]) => `<button type="button" data-k="${k}"><i>${e}</i><span>${t}</span><b></b></button>`).join('')}</div>
+    <p class="none" id="said" role="status"></p><h3>${tr('최근에 찍힌 도장', 'Latest stamps')}</h3><ul class="log"></ul>`;
+  $('which').onchange = e => { forBook = e.target.value; drawStamps(); };
+  drawStamps();
+}
+async function drawStamps() {
+  const s = shelfHere(), d = s && await readBook(s.full), box = $('guide');
+  if (!d || panel !== 'book') return;
+  box.querySelectorAll('[data-k]').forEach(b => { b.setAttribute('aria-pressed', stamped.has(keyOf(b.dataset.k))); b.lastElementChild.textContent = d.counts[b.dataset.k] || 0; });
+  const title = t => { const b = DB.books.find(x => x.t === t); return b ? tt(b) : t; };
+  box.querySelector('.log').innerHTML = d.recent.filter(r => STAMPS[r.k]).map(r => `<li><span>${STAMPS[r.k].join(' ')}${r.b ? `<small>${esc(title(r.b))}</small>` : ''}</span><time>${ago(r.t)}</time></li>`).join('')
+    || `<li><p class="none">${tr('아직 비어 있어요. 첫 도장을 찍어 주세요.', 'Nothing here yet. Leave the first stamp.')}</p></li>`;
+}
+let voter = '';
+function voterId() {                                   // 하트와 같은 브라우저 번호
+  try { voter ||= localStorage.getItem('favorbook-voter') || ''; } catch {}
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(voter)) { voter = crypto.randomUUID?.() || [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('favorbook-voter', voter); } catch {} }
+  return voter;
+}
+const sending = new Set();
+async function stamp(k) {
+  const s = shelfHere(), key = keyOf(k), b = forBook, on = !stamped.has(key);
+  if (sending.has(key)) return;
+  sending.add(key); $('said').textContent = '';
+  try {
+    const d = await readBook(s.full);
+    const r = await fetch(API + '/heart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, voter: voterId(), on }) });
+    if (!r.ok) throw new Error(r.status);
+    on ? stamped.add(key) : stamped.delete(key); store.set('favorbook-store-stamps', [...stamped]);
+    d.counts[k] = Math.max(0, (d.counts[k] || 0) + (on ? 1 : -1));
+    if (on) d.recent.unshift({ k, b, t: Date.now() });
+    else { const i = d.recent.findIndex(x => x.k === k && x.b === b); if (i >= 0) d.recent.splice(i, 1); }
+    drawStamps(); showStamps();
+  } catch (e) {
+    if ($('said')) $('said').textContent = e.message === '429' ? tr('오늘은 도장을 많이 찍으셨어요. 잠시 뒤에 다시 찍어 주세요.', 'That’s a lot of stamps. Please try again later.') : tr('도장을 찍지 못했어요. 다시 눌러 주세요.', 'The stamp did not go through. Please try again.');
+  } finally { sending.delete(key); }
+}
+
 /* ── 매장 안내 · 책갈피 ── */
+const INFO = tr([
+  ['도서관에서 빌리기 <em>준비 중</em>', '책마다 우리 동네 어느 도서관에 있는지 알려 드릴 예정이에요.'],
+  ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
+  ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
+  ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
+  ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
+  ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
+], [
+  ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf.'],
+  ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
+  ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
+  ['Bookmarks', 'Keep the books you like. They are saved only in this browser.'],
+  ['Window seat', 'The view follows the season and weather in Seoul, or pick your own.'],
+  ['Library search <em>Coming soon</em>', 'We plan to show which libraries in Korea have each book.'],
+]);
 let panel = '';
 const every = [];                                      // 찾기용: 책 → 있는 곳
 function index() {
@@ -808,39 +957,43 @@ function index() {
   DB.shelves.forEach((s, i) => s.pages.forEach((p, page) => p.forEach(r => r.b.forEach(([id]) => every.push({ id, stop: i + 1, page })))));
 }
 function rows(found) {
-  return found.map(e => `<li><button type="button" data-e="${every.indexOf(e)}">${esc(DB.books[e.id].t)}<small>${esc(e.stop ? DB.shelves[e.stop - 1].name + '의 책장' : '매대')}</small></button></li>`).join('');
+  return found.map(e => `<li><button type="button" data-e="${every.indexOf(e)}">${esc(tt(DB.books[e.id]))}<small>${esc(e.stop ? shelfOf(DB.shelves[e.stop - 1].name) : tr('매대', 'Front table'))}</small></button></li>`).join('');
 }
-const stopList = () => stops.map((s, i) => `<li><button type="button" data-go="${i}"${i === at ? ' aria-current="true"' : ''}>${esc(s)}<small>${i === WINDOW ? sceneName() : i ? DB.shelves[i - 1].count + '권' : '18권'}</small></button></li>`).join('');
+const stopList = () => stops.map((s, i) => `<li><button type="button" data-go="${i}"${i === at ? ' aria-current="true"' : ''}>${esc(s)}<small>${i === WINDOW ? sceneName() : copies(i ? DB.shelves[i - 1].count : 18)}</small></button></li>`).join('');
 const plain = t => t.replace(/\s/g, '').toLowerCase();
 async function findStars(q) {
   const { celebs } = await people();
-  return Object.keys(celebs).filter(n => plain(n + '|' + (celebs[n].aka || []).join('|')).includes(q)).sort((a, b) => !plain(a).startsWith(q) - !plain(b).startsWith(q) || celebs[b].books.length - celebs[a].books.length).slice(0, 12)
-    .map(n => `<li><button type="button" data-who="${esc(n)}">${esc(n)}의 책장<small>${celebs[n].books.length}권</small></button></li>`).join('');
+  return Object.keys(celebs).filter(n => plain(n + '|' + (celebs[n].nameEn || '') + '|' + (celebs[n].aka || []).join('|')).includes(q)).sort((a, b) => !plain(nm(a)).startsWith(q) - !plain(nm(b)).startsWith(q) || celebs[b].books.length - celebs[a].books.length).slice(0, 12)
+    .map(n => `<li><button type="button" data-who="${esc(n)}">${esc(shelfOf(nm(n)))}<small>${copies(celebs[n].books.length)}</small></button></li>`).join('');
 }
 function guide(which) {
   if (panel === which) return closeGuide();
   panel = which; drop();
   $('guide').hidden = false;
-  $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks');
+  $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks'); $('stamps').setAttribute('aria-expanded', which === 'book');
+  if (which === 'book') return guestbook();
   if (which === 'map') {
-    $('guide').innerHTML = `<h2>매장 안내</h2><input id="find" type="search" placeholder="최애 이름, 책 제목, 작가 찾기" aria-label="최애 이름, 책 제목, 작가 찾기" autocomplete="off"><p class="hint">이름을 찾으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.</p><ul>${stopList()}</ul>`;
+    const ask = tr('최애 이름, 책 제목, 작가 찾기', 'Star, book or author');
+    $('guide').innerHTML = `<h2>${tr('매장 안내', 'Store guide')}</h2><input id="find" type="search" placeholder="${ask}" aria-label="${ask}" autocomplete="off"><p class="hint">${tr(`이름을 찾으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Search a name to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
+      <section id="info"><h3>${tr('이용 안내', 'How it works')}</h3><dl>${INFO.filter(([, , book]) => !book || guestOn).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <a href="${SITE}${tr('en/', '')}bookstore/${esc(location.search)}" hreflang="${tr('en', 'ko')}" lang="${tr('en', 'ko')}">${tr('Read this in English', '한국어로 보기')}</a></section>`;
     people().catch(() => {});
     $('find').oninput = async e => {
       const q = plain(e.target.value), ul = $('guide').querySelector('ul');
-      $('guide').querySelector('.hint').hidden = !!q;
+      $('guide').querySelector('.hint').hidden = $('info').hidden = !!q;
       if (!q) { ul.innerHTML = stopList(); return; }
-      const hit = rows(every.filter(x => { const b = DB.books[x.id]; return plain(b.t + '|' + b.a).includes(q); }).slice(0, 30));
+      const hit = rows(every.filter(x => { const b = DB.books[x.id]; return plain([b.t, b.a, b.te, b.ae].join('|')).includes(q); }).slice(0, 30));
       const who = await findStars(q).catch(() => '');
-      if ($('find') === e.target && plain(e.target.value) === q) ul.innerHTML = who + hit || '<li><p class="none">찾는 최애나 책이 아직 없어요.</p></li>';
+      if ($('find') === e.target && plain(e.target.value) === q) ul.innerHTML = who + hit || '<li><p class="none">' + tr('찾는 최애나 책이 아직 없어요.', 'No star or book found yet.') + '</p></li>';
     };
   } else {
     const list = [...marks].map(t => every.find(e => DB.books[e.id].t === t)).filter(Boolean);
-    $('guide').innerHTML = `<h2>책갈피</h2>${list.length ? `<ul>${rows(list)}</ul>` : '<p class="none">마음에 드는 책을 열고 책갈피를 꽂아 보세요. 이 브라우저에 모아 둘게요.</p>'}`;
+    $('guide').innerHTML = `<h2>${tr('책갈피', 'Bookmarks')}</h2>${list.length ? `<ul>${rows(list)}</ul>` : `<p class="none">${tr('마음에 드는 책을 열고 책갈피를 꽂아 보세요. 이 브라우저에 모아 둘게요.', 'Open a book you like and bookmark it. Bookmarks stay in this browser.')}</p>`}`;
   }
 }
 function closeGuide() {
   panel = ''; $('guide').hidden = true;
-  $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false);
+  $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false); $('stamps').setAttribute('aria-expanded', false);
 }
 function fetchBook(e) {                                // 그 책장까지 걸어가서 꺼낸다
   closeGuide(); go(e.stop);
@@ -856,7 +1009,7 @@ let dirty = true, last = 0;
 function touch() { renderer.shadowMap.needsUpdate = true; dirty = true; }
 function paint() {
   root.dataset.theme = night ? 'dark' : 'light';
-  $('night').textContent = night ? '낮 책방' : '심야 책방';
+  $('night').textContent = night ? tr('낮 책방', 'Day') : tr('심야 책방', 'Night');
   const dull = scenery.weather !== 'clear';            // 흐린 날은 햇빛이 약하다
   for (const k in PAINT) mat[k].color.set(PAINT[k]);
   mat.yellow.emissive.set(night ? '#c98f1c' : '#000');
@@ -877,7 +1030,7 @@ function size() {
   if (stops.length) { const v = view(at); now.p.copy(v.p); now.t.copy(v.t); fly = null; }
   dirty = true;
 }
-const right = new T.Vector3(), tp = new T.Vector3(), tt = new T.Vector3();
+const right = new T.Vector3(), tp = new T.Vector3(), tv = new T.Vector3();
 function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (ms - last) / 1000); last = ms;
@@ -902,18 +1055,27 @@ function frame(ms) {
       if (!opened.k) { opened.o.visible = true; palm.remove(opened.copy); opened = null; touch(); }
     }
   }
+  if (opened?.side && !opened.drag) {                  // 옆에서 들어오거나, 끌다 놓은 책이 제자리로
+    opened.side = still || Math.abs(opened.side) < .5 ? 0 : opened.side * Math.exp(-dt * 11); dirty = true;
+  }
+  if (gone) {
+    gone.side += (gone.to - gone.side) * (1 - Math.exp(-dt * 11)); dirty = true;
+    if (still || !opened || Math.abs(gone.to - gone.side) < 4) { palm.remove(gone.copy); gone = null; }
+  }
   fall(dt);
   if (!dirty) return;
   dirty = false;
-  tp.copy(now.p); tt.copy(now.t);
-  right.subVectors(tt, tp).cross(camera.up).normalize();
-  tp.addScaledVector(right, look.x * .16 - dragX); tp.y += look.y * .08; tt.addScaledVector(right, -dragX);
-  camera.position.copy(tp); camera.lookAt(tt); camera.updateMatrixWorld();
+  tp.copy(now.p); tv.copy(now.t);
+  right.subVectors(tv, tp).cross(camera.up).normalize();
+  tp.addScaledVector(right, look.x * .16 - dragX); tp.y += look.y * .08; tv.addScaledVector(right, -dragX);
+  camera.position.copy(tp); camera.lookAt(tv); camera.updateMatrixWorld();
   renderer.render(scene, camera);
   if (opened) {
     const h = heldPose(), e = ease(opened.k);
     opened.copy.position.lerpVectors(opened.p, h.p, e);
     opened.copy.quaternion.slerpQuaternions(opened.q, h.q, e);
+    opened.copy.scale.x = 1 - .98 * e;                 // 다 꺼내면 두께 없이 앞표지만 남는다
+    if (gone) { const s = heldPose(gone.b, gone.side); gone.copy.position.copy(s.p); gone.copy.quaternion.copy(s.q); gone.copy.scale.x = .02; }
   }
   if (opened || !hand.idle) hand.render(palm, camera);
   hand.idle = !opened;
@@ -965,25 +1127,37 @@ function gestures() {
     if (Math.abs(d) > 12) { wheel = ms(); go(at + Math.sign(d)); }
   }, { passive: false });
   const ms = () => performance.now();
-  // 든 책은 끌어서 돌려 보고, 빈 곳을 누르면 내려놓는다
-  const h = $('hand'); let turn = null;
-  h.addEventListener('pointerdown', e => { turn = { x: e.clientX, y: e.clientY, s: opened?.spin, t: opened?.tilt, m: 0 }; h.setPointerCapture(e.pointerId); });
+  // 든 책은 옆으로 밀어 넘기고, 빈 곳을 누르면 내려놓는다
+  const h = $('hand'); let held = null;
+  h.addEventListener('pointerdown', e => { held = { x: e.clientX, y: e.clientY, m: 0 }; h.setPointerCapture(e.pointerId); });
   h.addEventListener('pointermove', e => {
-    if (!turn || !opened) return;
-    const dx = e.clientX - turn.x, dy = e.clientY - turn.y; turn.m = Math.max(turn.m, Math.abs(dx), Math.abs(dy));
-    opened.spin = clamp(turn.s - dx * .009, 0, .75);     // 앞표지 쪽으로만 돌아간다
-    opened.tilt = clamp(turn.t + dy * .005, -.5, .5); dirty = true;
+    if (!held || !opened?.to) return;
+    held.m = Math.max(held.m, Math.abs(e.clientX - held.x), Math.abs(e.clientY - held.y));
+    if (held.m >= 6 && opened.k === 1) { opened.drag = true; opened.side = e.clientX - held.x; dirty = true; }
   });
   h.addEventListener('pointerup', e => {
-    if (turn && turn.m < 6 && opened) {
+    const dx = held ? e.clientX - held.x : 0;
+    if (opened) opened.drag = false;
+    if (held && held.m >= 6 && Math.abs(dx) > 45) turn(-Math.sign(dx));
+    if (held && held.m < 6 && opened) {
       mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(mouse, camera);
       if (!ray.intersectObject(opened.copy).length) closeBook();
     }
-    turn = null;
+    held = null;
   });
+  h.addEventListener('pointercancel', () => { held = null; if (opened) opened.drag = false; });
+  const text = $('sheet').firstElementChild; let from = null;       // 글 쪽을 옆으로 밀어도 넘어간다
+  text.addEventListener('touchstart', e => { from = e.touches.length === 1 && !e.target.closest('select') ? e.touches[0] : null; }, { passive: true });
+  text.addEventListener('touchend', e => {
+    if (!from) return;
+    const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY; from = null;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.8) turn(-Math.sign(dx));
+  }, { passive: true });
+  $('before').onclick = () => turn(-1); $('after').onclick = () => turn(1);
   addEventListener('keydown', e => {
     if (e.key === 'Escape') return opened ? closeBook() : closeGuide();
-    if (opened || e.target.matches('input,select')) return;
+    if (e.target.matches('input,select')) return;
+    if (opened) { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); return; }
     if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1);
   });
   $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
@@ -1001,14 +1175,17 @@ function gestures() {
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
   $('borrow').hidden = !LIBRARY;
   $('borrow').onclick = () => opened && openLibrary();
+  if (EN) $('buy').textContent = 'View on Yes24 (Korean)';
   $('mark').onclick = () => {
     if (!opened) return;
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
     store.set('favorbook-store-marks', [...marks]); paintMark();
   };
+  $('stamps').onclick = () => guide('book');
   $('guest').onclick = e => { e.stopPropagation(); if (panel !== 'map') guide('map'); $('find').focus(); };
   $('guide').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) stamp(b.dataset.k);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
     if (b.dataset.who) bringStar(b.dataset.who);
@@ -1033,12 +1210,19 @@ function whenFree(f) { const w = () => opened ? requestAnimationFrame(w) : f(); 
 /* ── 문 열기 ── */
 async function start() {
   const bar = p => $('load').style.setProperty('--p', p + '%');
-  DB = await (await fetch('books.json')).json(); bar(30);
+  DB = await getJSON(HERE + 'books.json');
+  if (EN) {                                            // 영어 제목·소개를 덧씌운다
+    const en = await getJSON(HERE + 'books-en.json');
+    Object.assign(names, en.names);
+    DB.books.forEach((b, i) => { [b.te, b.ae, b.be] = en.books[i]; });
+    DB.shelves.forEach((s, i) => Object.assign(s, split(nm(s.full)), { notes: Object.fromEntries(Object.entries(en.notes[i]).map(([id, k]) => [id, { k }])) }));
+  }
+  bar(30);
   await Promise.all(['500 20px "KoPubWorld Batang"', '700 20px "KoPubWorld Batang"', '500 20px "KoPubWorld Dotum"', '700 20px "KoPubWorld Dotum"', '700 20px "Space Grotesk"']
     .map(f => document.fonts.load(f, '최애의 책방 A').catch(() => {}))); bar(55);
   buildRoom(); buildTable(); table.add(stack.g);
   DB.shelves.forEach(buildBay); scene.add(outside);
-  stops.push('가장 많이 읽은 책', ...DB.shelves.map(s => s.name + '의 책장'), '창가 자리');
+  stops.push(tr('가장 많이 읽은 책', 'Most read books'), ...DB.shelves.map(s => shelfOf(s.name)), tr('창가 자리', 'Window seat'));
   index(); size(); paint(); fillTable(); bays.forEach(fillBay); gestures(); paintMark();
   go(0, true);
   let n = 0; const all = [...rowMat.values()].map(m => m.ready.then(() => bar(55 + 45 * ++n / rowMat.size)));
@@ -1052,5 +1236,5 @@ async function start() {
 }
 start().catch(e => {
   console.error(e);
-  $('load').querySelector('span').textContent = '이 브라우저에서는 책방을 열 수 없어요. 3D(WebGL)를 지원하는 브라우저로 열어 주세요.';
+  $('load').querySelector('span').textContent = tr('이 브라우저에서는 책방을 열 수 없어요. 3D(WebGL)를 지원하는 브라우저로 열어 주세요.', 'The bookstore cannot open here. Please try a browser that supports 3D (WebGL).');
 });
