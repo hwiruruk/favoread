@@ -1,0 +1,390 @@
+<!DOCTYPE html><html lang="ko" data-theme="light" data-v="1"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>메인 화면 시안</title>
+<link rel="stylesheet" href="../../assets/v2/theme.css"><link rel="stylesheet" href="../../assets/fonts/space-grotesk.css"><link rel="stylesheet" href="../../assets/fonts/kopubworld.css"><style>
+    html, body { min-height: 100%; }
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    ::selection        { background: #fde047; color: #111; }
+
+    .celeb-portrait { transition: transform .4s ease, filter .4s ease; }
+    .group:hover .celeb-portrait { transform: scale(1.05); filter: brightness(1.05); }
+
+    .modal-overlay {
+      opacity: 0; visibility: hidden;
+      transition: opacity .3s ease, visibility .3s ease;
+    }
+    .modal-overlay.active { opacity: 1; visibility: visible; }
+
+    .swiper-track {
+      transition: transform .45s cubic-bezier(.25,.46,.45,.94);
+    }
+
+    @media (max-width: 767px) {
+      #modal-inner {
+        position: fixed !important;
+        bottom: 0; left: 0; right: 0;
+        top: auto !important;
+        transform: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: 90svh;
+        height: auto;
+        border-radius: 16px 16px 0 0;
+        border: 1px solid var(--border);
+        border-bottom: none;
+        flex-direction: column !important;
+        overflow: hidden;
+        box-shadow: 0 -8px 40px rgba(0,0,0,.18);
+      }
+
+      #modal-left {
+        width: 100% !important;
+        flex-direction: row !important;
+        align-items: flex-start !important;
+        justify-content: flex-start !important;
+        border-bottom: 1px solid var(--border) !important;
+        border-right: none !important;
+        padding: 16px !important;
+        gap: 14px !important;
+      }
+      #modal-photo-wrap {
+        width: 56px !important;
+        height: 76px !important;
+        flex-shrink: 0;
+        border: 1px solid var(--border);
+        margin-bottom: 0 !important;
+      }
+      #modal-meta {
+        flex: 1;
+        min-width: 0;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        text-align: left !important;
+        gap: 6px !important;
+        margin-bottom: 0 !important;
+      }
+      #modal-name  { font-size: 18px !important; line-height: 1.3 !important; }
+      #modal-count { font-size: 9px !important; padding: 2px 6px !important; }
+      #share-btn   { font-size: 12px !important; padding: 2px 8px !important; }
+      #bookshelf-btn { font-size: 10px !important; padding: 5px 12px !important; margin-top: 8px !important; }
+
+      #modal-right {
+        width: 100% !important;
+        padding: 0 !important;
+      }
+      #modal-archive-label { padding: 8px 14px 6px !important; font-size: 9px !important; }
+      #swiper-viewport { height: 280px !important; margin: 0 !important; }
+      #modal-nav-bar { padding: 8px 14px !important; }
+    }
+
+    #modal-inner {
+      overflow: hidden;
+      max-height: 88svh;
+      height: auto;
+    }
+    #swiper-viewport {
+      height: 380px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .slide-area {
+      height: 100%;
+      overflow-y: auto; overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+
+    .book-link {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 10px; font-weight: 700; letter-spacing: .08em;
+      color: var(--ink); border-bottom: 1px solid var(--ink);
+      padding-bottom: 1px; text-decoration: none;
+      transition: opacity .15s;
+    }
+    .book-link:hover { opacity: .45; }
+    
+    .word-break-keep { word-break: keep-all; }
+
+    @media (min-width: 768px) {
+      #side-tabs .spy-tab { min-width: 56px; text-align: center; }
+    }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 모바일 sticky 탭이 anchor jump 시 가리지 않도록 scroll-margin-top */
+    @media (max-width: 767px) {
+      #hero, #about, #search, #match, #featured, #pinned, #grid, #seo-top-readers, #common-books, #all-celebs, #join {
+        scroll-margin-top: 60px;
+      }
+    }
+  </style><link rel="stylesheet" href="../../assets/v2/home.css"><link rel="stylesheet" href="../../assets/v2/tailwind.css">
+<style>
+html{scroll-behavior:auto}html,body{overflow-x:clip}*{animation-delay:0s}.opacity-0{opacity:1!important;animation:none!important}
+.v{display:none}[data-v="1"] .v1,[data-v="2"] .v2,[data-v="3"] .v3{display:block}
+em{font:700 13px/22px var(--sans);font-style:normal;background:var(--yellow);color:var(--on-yellow);border-radius:99px;padding:0 10px;display:inline-block;letter-spacing:0;white-space:nowrap}
+.cv{display:block;aspect-ratio:138/200;background:url(covers.webp) calc(var(--n)*100%/(48 - 1)) 0/calc(48*100%) 100%}
+.mt{width:104px;border:1px solid var(--border)}
+.navshop{font-weight:700;color:var(--ink)!important}.navshop sup{font-size:10px;background:var(--yellow);color:var(--on-yellow);border-radius:9px;padding:1px 6px;margin-left:4px;vertical-align:1px;line-height:1.5;top:0;position:static}
+/* 새 기능 표시는 한 번에 하나만: 책방이 걸려 있는 동안 취향 매칭의 NEW 딱지는 쉰다 */
+#match a>span.absolute{display:none}
+/* 1안 쇼윈도 */
+.shop{--pen:#2a2925;--wall:#fbfaf6;--in:#efece2;position:relative;display:block;max-width:760px;margin:0 auto;color:#111;text-decoration:none;border-bottom:2px solid var(--pen);padding:0 clamp(6px,2vw,26px)}
+.shop .sign{display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;border:1.5px solid var(--pen);border-bottom:0;font:700 clamp(23px,3.6vw,36px)/1 var(--serif);padding:clamp(14px,1.8vw,20px) 8px}
+.sign u{width:.42em;height:.42em;border-radius:50%;background:var(--yellow);border:1.5px solid var(--pen)}
+.awn{display:flex;height:clamp(44px,5.4vw,62px);margin:0 calc(clamp(6px,2vw,26px)*-1);position:relative;z-index:2;filter:drop-shadow(0 9px 6px rgb(0 0 0/.16))}
+.awn b{flex:1;background:#fff;border:1.5px solid var(--pen);border-left-width:0;border-radius:0 0 99px 99px}
+.awn b:first-child{border-left-width:1.5px}.awn b:nth-child(odd){background:var(--yellow)}
+.front{display:grid;grid-template-columns:1fr clamp(120px,19%,160px);gap:clamp(10px,2vw,20px);background:var(--wall);border:1.5px solid var(--pen);border-width:0 1.5px;margin-top:-12px;padding:clamp(26px,3vw,34px) clamp(10px,2vw,20px) 0}
+.win{position:relative;display:block;background:var(--in);border:1.5px solid var(--pen);box-shadow:0 0 0 6px #fff,0 0 0 7.5px var(--pen);padding:34px 14px 0}
+.win s{position:absolute;top:0;left:25%;width:1.5px;height:12px;background:var(--pen)}.win s+s{left:75%}
+.win s::after{content:"";position:absolute;top:12px;left:-19px;width:40px;height:16px;background:var(--yellow);clip-path:polygon(36% 0,64% 0,100% 100%,0 100%)}
+.row{display:flex;justify-content:space-evenly;align-items:flex-end;gap:clamp(5px,1vw,12px);border-bottom:7px solid #fff;box-shadow:0 1.5px 0 var(--pen),inset 0 -1.5px 0 var(--pen);margin:0 -14px 16px;padding:0 14px 1px}
+.row:last-child{margin-bottom:0}
+.row .cv{flex:1;max-width:66px;box-shadow:0 0 0 1px rgb(0 0 0/.18),3px 0 5px rgb(0 0 0/.16);transition:transform .35s cubic-bezier(.2,.9,.3,1.3)}
+.shop:hover .row .cv:nth-child(3n+1){transform:translateY(-6px)}
+.door{display:block;align-self:end;height:calc(100% + 0px);border:1.5px solid var(--pen);border-bottom:0;background:#fff;padding:14px 14px 0;position:relative;transform-origin:right;transition:transform .6s}
+.pane{display:block;height:72%;border:1.5px solid var(--pen);background:var(--in);position:relative}
+.pane q{quotes:none;position:absolute;left:50%;top:34%;transform:translateX(-50%) rotate(-3deg);background:var(--yellow);border:1.5px solid var(--pen);font:700 14px/1 var(--serif);padding:9px 11px;white-space:nowrap}
+.pane q::before{content:"";position:absolute;left:50%;bottom:100%;width:24px;height:24px;border:1.5px solid var(--pen);border-width:1.5px 0 0 1.5px;transform:translate(-50%,13px) rotate(45deg);z-index:-1}
+.door small{position:absolute;left:12px;bottom:17%;width:6px;height:30px;border:1.5px solid var(--pen);border-radius:9px;background:var(--yellow)}
+.shop:hover .door{transform:perspective(700px) rotateY(24deg)}
+.base{position:relative;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--wall);border:1.5px solid var(--pen);border-width:1.5px 1.5px 0;padding:14px clamp(12px,2vw,20px);font:700 15px/1.45 var(--sans);word-break:keep-all}
+.base strong{background:var(--yellow);border:1.5px solid var(--pen);border-radius:99px;padding:11px 20px;white-space:nowrap}
+.shop:hover .base strong{background:#111;color:#fff}
+.man{position:absolute;right:calc(100% - 6px);bottom:-1px;width:86px;overflow:visible}
+.snow{position:absolute;inset:-30px -90px 0;overflow:hidden;pointer-events:none;z-index:3}
+.snow i{position:absolute;top:-10px;width:var(--s);height:var(--s);border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(80 110 130/.35);animation:fall var(--t) linear var(--d) infinite}
+@keyframes fall{to{transform:translate(26px,620px)}}
+[data-theme=dark] .shop{--wall:#cdb893;--in:#ffe7ad;--pen:#2a1f14}
+[data-theme=dark] .shop .sign,[data-theme=dark] .door{background:#f7e6c2}
+[data-theme=dark] .win,[data-theme=dark] .pane{background:radial-gradient(circle at 25% 10%,#fff6d8,transparent 45%),radial-gradient(circle at 75% 10%,#fff6d8,transparent 45%),#ffd98c}
+[data-theme=dark] .shop::before{content:"";position:absolute;inset:0 -16px -30px;background:radial-gradient(closest-side,rgb(255 205 110/.38),transparent);z-index:-1}
+[data-theme=dark] .shop{z-index:0;border-color:#8a7a60}
+@media(min-width:768px){[data-v="1"] #app-root{gap:34px;padding-top:12px!important}[data-v="1"] .hero-home{padding-top:0!important}[data-v="1"] .hero-home .mt-5{display:none}[data-v="1"] .hero-home h1{font-size:52px}[data-v="1"] .hero-home .eyebrow{margin-bottom:6px}[data-v="1"] .hero-home .tagline{margin-top:4px;font-size:20px}[data-v="1"] .hero-home .count{margin-top:12px}}
+/* 2안 책장 한 칸 */
+.v2 .hd{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:22px}
+.v2 h2{font:700 clamp(22px,3vw,30px)/1.3 var(--serif);display:flex;align-items:center;gap:10px}.v2 p{font:500 14px/1.5 var(--sans);color:var(--soft);margin-top:4px;word-break:keep-all}
+.v2 .hd>a{font:700 14px var(--sans);background:var(--yellow);color:var(--on-yellow);border-radius:99px;padding:12px 18px;white-space:nowrap}
+.strip{display:flex;overflow-x:auto;margin:0 calc(50% - 50vw);padding:0 max(16px,calc(50vw - 488px));scrollbar-width:none}
+.g{flex:none;text-decoration:none;color:inherit}.gr{display:flex;align-items:flex-end;gap:10px;padding:0 26px 0 0;border-bottom:9px solid var(--card);box-shadow:0 1px 0 var(--ink),inset 0 -1px 0 var(--ink)}
+.gr .cv{width:clamp(84px,9vw,104px);box-shadow:0 0 0 1px rgb(0 0 0/.15),4px 0 7px rgb(0 0 0/.14);transition:transform .25s}.gr .cv:hover{transform:translateY(-8px)}
+.pl{display:inline-block;margin-top:12px;background:var(--bg);border:1px solid var(--ink);padding:5px 12px;font:700 14px var(--serif)}
+/* 3안 책방이 첫 화면 */
+[data-v="3"] #hero,[data-v="3"] #floating-menus{display:none!important}
+.full{display:block;position:relative;height:min(74vh,640px);background:url(still-wd.webp) 50% 40%/cover;border-block:1px solid var(--line);text-decoration:none;color:#111}
+.tt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border:1.5px solid #2a2925;padding:clamp(20px,3vw,34px) clamp(24px,5vw,64px);text-align:center;white-space:nowrap;box-shadow:0 16px 40px rgb(0 0 0/.18)}
+.tt strong{display:block;font:500 clamp(34px,5.2vw,60px)/1.25 var(--serif);letter-spacing:-.02em}.tt>span{font:500 clamp(15px,1.8vw,20px) var(--serif)}
+.go{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:var(--yellow);color:#111;border:1.5px solid #2a2925;border-radius:99px;padding:13px 22px;font:700 15px var(--sans);white-space:nowrap}.go em{background:#111;color:#fde047;margin-right:9px}
+[data-theme=dark] .full{background-image:url(still-wn.webp)}[data-theme=dark] .tt{background:#fff4dc}
+@media(max-width:767px){
+ .front{grid-template-columns:1fr}.door{display:none}.row .cv:nth-child(n+6){display:none}.awn b:nth-child(n+10){display:none}
+ .base{flex-direction:column;text-align:center;padding-bottom:18px}.base strong{width:100%;text-align:center;font-size:16px;padding:14px}
+ .man{right:auto;left:-2px;width:52px;bottom:-1px;z-index:4;display:none}
+ .snow{inset:-20px -16px 0}
+ [data-v="1"] .hero-home{padding-top:44px!important}[data-v="1"] .hero-home .mt-5,[data-v="1"] .hero-home .eyebrow{display:none}[data-v="1"] #app-root{gap:32px}
+ .v2 .hd{align-items:center}.v2 .hd>a{padding:12px 14px;font-size:13px}.v2 p{display:none}
+ .full{height:560px;background-image:url(still-td.webp);background-position:50% 60%}[data-theme=dark] .full{background-image:url(still-tn.webp)}
+ .tt{top:27%}
+}
+@media(prefers-reduced-motion:reduce){.snow{display:none}}
+</style></head><body class="font-serif relative selection:bg-neo-yellow selection:text-ink">
+
+<header class="bar">
+  <nav aria-label="주요 메뉴">
+    <a class="navshop" href="#">책방<sup>베타</sup></a><a href="/recommend/idol.html">아이돌</a>
+    <a href="/recommend/actor.html">배우</a>
+    <a href="/author/">작가</a>
+    <a href="/share/ranking.html">랭킹</a>
+    <a href="/match/">취향 매칭</a>
+  </nav>
+  <a class="logo" href="/">최애의 독서</a>
+  <div class="right"><a class="lang" href="/en/" hreflang="en">EN</a><span class="theme-btn" id="tb"></span></div>
+</header>
+
+<div id="floating-menus" class="absolute top-[64px] right-3 md:top-8 md:right-8 z-[40] flex flex-col items-end gap-3 md:gap-4 transition-opacity duration-300">
+
+  <a href="https://forms.gle/Sd3ZQTahZNbUjbdz7" target="_blank" rel="noopener"
+     title="최애의 책 제보하기"
+     class="flex items-center gap-1.5 bg-neo-pink border-4 border-ink shadow-neo hover:bg-neo-yellow hover:-translate-y-1 active:shadow-none transition-all px-3 py-2 md:px-4 md:py-2.5 no-underline font-sans font-black text-ink text-xs md:text-sm tracking-wider whitespace-nowrap">
+    <span aria-hidden="true">📮</span><span>제보하기</span>
+  </a>
+
+  <a href="data-policy.html"
+     title="데이터를 가져다 쓰실 때는 출처(favorbook.co.kr)를 꼭 밝혀주세요"
+     class="flex items-center gap-1.5 bg-white border-4 border-ink shadow-neo hover:bg-neo-yellow hover:-translate-y-1 active:shadow-none transition-all px-3 py-2 md:px-4 md:py-2.5 no-underline font-sans font-black text-ink text-xs md:text-sm tracking-wider whitespace-nowrap">
+    <span aria-hidden="true">📋</span><span>출처·이용 안내</span>
+  </a>
+
+  <div class="relative flex flex-col items-end">
+    <div id="faq-window" class="hidden bg-paper border-4 border-ink shadow-neo-lg w-80 mb-4 flex-col transition-all absolute top-[60px] right-0 md:top-[70px]">
+      <div class="flex justify-between items-center border-b-4 border-ink p-3 bg-neo-mint">
+        <h3 class="font-sans font-black text-lg tracking-widest text-ink">FAQ</h3>
+        <button class="text-ink font-black text-xl hover:text-white transition-colors">✕</button>
+      </div>
+      
+      <div class="p-5 font-serif text-sm text-ink space-y-6 max-h-[60vh] overflow-y-auto">
+        <div>
+          <h4 class="font-bold bg-neo-yellow inline-block px-2 py-1 mb-2 shadow-neo-sm border-2 border-ink">Q. 최애의 책, 어떤 기준으로 올라오나요?</h4>
+          <p class="leading-relaxed text-muted mt-1 font-sans font-bold text-sm">A. 직접 추천한 책이나 인생책은 물론이고, 방송·인터뷰·SNS에서 읽었다고 말하거나 언급한 책, 화보나 일상 사진 속에 포착된 책까지 폭넓게 모아요! 다만 본인이 직접 쓴 책이나 출연한 작품의 원작 책은 넣지 않아요.</p>
+        </div>
+
+        <div class="mt-4">
+          <h4 class="font-bold bg-neo-pink inline-block px-2 py-1 mb-2 shadow-neo-sm border-2 border-ink">Q. 제가 아는 최애의 책을 제보해도 되나요?</h4>
+          <p class="leading-relaxed text-muted mt-1 font-sans font-bold text-sm">A. 제보는 환영입니다! 대신 정확한 기록을 위해 출처가 꼭 필요해요. <a href="https://forms.gle/Sd3ZQTahZNbUjbdz7" target="_blank" class="underline decoration-2 hover:text-neo-pink">(링크)</a> 이쪽으로 제보해주시면, 제가 시간이 날 때마다 틈틈이 확인해서 업데이트해 둘게요.</p>
+        </div>
+
+        <div class="mt-4">
+          <h4 class="font-bold bg-neo-mint inline-block px-2 py-1 mb-2 shadow-neo-sm border-2 border-ink">Q. 여기 있는 데이터를 가져다 써도 되나요?</h4>
+          <p class="leading-relaxed text-muted mt-1 font-sans font-bold text-sm">A. 출처를 밝혀주시면 소량 인용은 괜찮아요. 데이터베이스 전체나 상당 부분을 그대로 가져가는 것은 안 됩니다. 자세한 내용은 <a href="data-policy.html" class="underline decoration-2 hover:text-neo-pink">데이터 이용 안내</a>를 확인해 주세요.</p>
+        </div>
+
+        <div class="mt-6 p-4 bg-white border-2 border-ink border-dashed">
+          <h4 class="font-bold text-ink mb-1">📌 당부드리는 점</h4>
+          <p class="leading-relaxed text-muted mt-1 font-sans font-bold text-xs">대부분 출처를 확인하고 올리지만, 가끔 부정확할 때도 있어요. 도서 정보도 출판사에 따라 판본이 정말 다양한 경우도 있으니 너른 마음으로 이해해 주시길 부탁드릴게요～</p>
+        </div>
+      </div>
+    </div>
+
+    <button 
+            class="w-12 h-12 md:w-14 md:h-14 bg-neo-yellow border-4 border-ink shadow-neo hover:bg-neo-pink hover:-translate-y-1 active:shadow-none transition-all rounded-full flex items-center justify-center font-sans font-black text-ink text-xl md:text-2xl">
+      ?
+    </button>
+  </div>
+</div>  
+
+<!-- Scroll-spy 사이드 탭 (데스크탑) -->
+<nav id="side-tabs" class="hidden md:flex fixed left-4 lg:left-6 top-1/2 -translate-y-1/2 z-30 flex-col gap-2 pointer-events-auto">
+  <a href="#hero" data-spy="hero" class="spy-tab active">홈</a>
+  <a href="#shop" class="spy-tab spy-tab-match shoptab">책방</a><a href="#about" data-spy="about" class="spy-tab">소개</a>
+  <a href="#search" data-spy="search" class="spy-tab">검색</a>
+  <a href="#match" data-spy="match" class="spy-tab spy-tab-match">취향</a>
+  <a href="#featured" data-spy="featured" class="spy-tab spy-tab-featured">핫</a>
+  <a href="#pinned" data-spy="pinned" class="spy-tab spy-tab-pinned hidden">최근</a>
+  <a href="#grid" data-spy="grid" class="spy-tab">셀럽</a>
+  <a href="#seo-top-readers" data-spy="seo-top-readers" class="spy-tab">TOP</a>
+  <a href="#common-books" data-spy="common-books" class="spy-tab">책</a>
+  <a href="#all-celebs" data-spy="all-celebs" class="spy-tab">목록</a>
+  <a href="#join" data-spy="join" class="spy-tab">참여</a>
+</nav>
+
+<!-- Scroll-spy 가로 탭 (모바일) -->
+<nav id="top-tabs" class="md:hidden sticky top-0 z-30 bg-paper border-b-2 border-ink">
+  <div class="flex overflow-x-auto gap-2 px-3 py-2 scrollbar-hide">
+    <a href="#hero" data-spy="hero" class="spy-tab active">홈</a>
+    <a href="#shop" class="spy-tab spy-tab-match shoptab">책방</a><a href="#about" data-spy="about" class="spy-tab">소개</a>
+    <a href="#search" data-spy="search" class="spy-tab">검색</a>
+    <a href="#match" data-spy="match" class="spy-tab spy-tab-match">취향</a>
+    <a href="#featured" data-spy="featured" class="spy-tab spy-tab-featured">핫</a>
+    <a href="#pinned" data-spy="pinned" class="spy-tab spy-tab-pinned hidden">최근</a>
+    <a href="#grid" data-spy="grid" class="spy-tab">셀럽</a>
+    <a href="#seo-top-readers" data-spy="seo-top-readers" class="spy-tab">TOP</a>
+    <a href="#common-books" data-spy="common-books" class="spy-tab">책</a>
+    <a href="#all-celebs" data-spy="all-celebs" class="spy-tab">목록</a>
+    <a href="#join" data-spy="join" class="spy-tab">참여</a>
+  </div>
+</nav>
+
+<header class="v v3" id="shop"><a href="#" class="full"><span class="tt"><strong>최애의 독서</strong><span>당신이 좋아하는, 그들이 읽은 책</span></span><span class="go"><em>베타</em>최애의 책방에 들어가 보기 →</span></a></header><main id="app-root" class="max-w-5xl mx-auto px-4 sm:px-6 pt-12 md:pt-24 flex flex-col gap-12 md:gap-16">
+
+  <header id="hero" class="hero-home flex flex-col items-center opacity-0 animate-fade-in">
+    <p class="eyebrow">Archive of their reads</p>
+    <h1>최애의 독서</h1>
+    <p class="tagline">당신이 좋아하는, 그들이 읽은 책</p>
+    <p class="text-muted text-sm sm:text-base mt-5 text-center max-w-xl mx-auto px-4 word-break-keep"><a href="/recommend/idol.html" class="underline hover:text-ink">아이돌 읽은 책</a> · 셀럽 인생책을 한곳에서 만나보세요</p>
+    <div id="status-indicator" class="count flex items-center gap-2">
+      <span id="status-dot" class="w-2 h-2 rounded-full bg-ink animate-pulse"></span>
+      <span id="status-text">933 STARS ⭐ · 4,920 BOOKS 📚</span>
+    </div>
+  </header>
+
+  <section class="v v1" id="shop"><a class="shop" href="#" aria-label="최애의 책방 들어가기">
+<span class="sign"><u></u>최애의 책방<em>베타</em></span>
+<span class="awn"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span>
+<span class="front"><span class="win"><s></s><s></s><span class="row"><i class="cv" style="--n:0"></i><i class="cv" style="--n:4"></i><i class="cv" style="--n:2"></i><i class="cv" style="--n:7"></i><i class="cv" style="--n:1"></i><i class="cv" style="--n:10"></i><i class="cv" style="--n:5"></i></span><span class="row"><i class="cv" style="--n:12"></i><i class="cv" style="--n:3"></i><i class="cv" style="--n:13"></i><i class="cv" style="--n:8"></i><i class="cv" style="--n:16"></i><i class="cv" style="--n:6"></i><i class="cv" style="--n:9"></i></span></span>
+<span class="door"><span class="pane"><q>영업 중</q></span><small></small></span></span>
+<span class="base"><span>스타들의 책장을 걸어 다니며 구경해 보세요</span><strong>책방 들어가기 →</strong></span>
+<svg class="man" viewBox="0 0 90 130" aria-hidden="true"><g fill="#fff" stroke="#111" stroke-width="2"><circle cx="45" cy="98" r="29"/><circle cx="45" cy="56" r="20"/></g><path d="M27 38h36M33 38V18h24v20z" fill="#333" stroke="#111" stroke-width="2"/><path d="M27 68q18 9 36 0v8q-18 9-36 0z" fill="#fde047" stroke="#111" stroke-width="2"/><path d="M45 57l15 4-15 3z" fill="#f08a3c"/><circle cx="38" cy="51" r="2.4"/><circle cx="52" cy="51" r="2.4"/><circle cx="45" cy="92" r="2.4"/><circle cx="45" cy="103" r="2.4"/><path d="M17 84L2 68M73 84l15-16" stroke="#111" stroke-width="2"/></svg>
+<span class="snow" aria-hidden="true"></span></a></section><section id="about" class="opacity-0 animate-fade-in-delayed text-center max-w-2xl mx-auto border-4 border-ink p-6 md:p-8 bg-white shadow-neo w-full">
+    <h2 class="text-xl md:text-2xl font-black mb-4 bg-neo-pink inline-block px-3 py-1 border-2 border-ink shadow-neo-sm">최애의 독서란?</h2>
+    <p class="text-sm md:text-base font-bold leading-relaxed text-ink word-break-keep mb-3">
+      <strong>‘최애의 독서’</strong>는 <strong>연예인과 유명인이 읽은 책</strong>을 한곳에 모은 <strong>독서 아카이브</strong>예요.
+      BTS·아이브·세븐틴 같은 K-POP 아이돌부터 드라마 배우, 뮤지션까지, 좋아하는 스타가 읽고 추천하거나 언급한 책을 출처와 함께 찾아볼 수 있어요.
+    </p>
+    <p class="text-sm md:text-base font-bold leading-relaxed text-ink word-break-keep mb-3">
+      👉 <a href="/recommend/idol.html" class="underline decoration-2 hover:text-neo-pink">아이돌 읽은 책 모음</a> ·
+      <a href="/recommend/actor.html" class="underline decoration-2 hover:text-neo-pink">배우 읽은 책 모음</a> ·
+      <a href="/author/" class="underline decoration-2 hover:text-neo-pink">작가별 읽은 책</a>
+    </p>
+    <p class="text-sm md:text-base font-bold leading-relaxed text-ink word-break-keep">
+      최애의 책을 알고 계신다면 <a href="https://forms.gle/Sd3ZQTahZNbUjbdz7" target="_blank" rel="noopener" class="underline decoration-2 hover:text-neo-pink">여기로 제보</a>해 주세요. 확인 후 반영할게요😆
+    </p>
+  </section>
+
+  <!-- updates-banner:start -->
+  <a href="updates.html" aria-label="업데이트 내역"
+     class="max-w-xl mx-auto w-full flex items-center justify-between gap-3 border-2 border-ink bg-neo-yellow shadow-neo-sm hover:shadow-neo hover:-translate-y-0.5 transition-all px-4 py-3 font-sans font-bold text-ink no-underline">
+    <span class="text-[10px] sm:text-xs tracking-widest uppercase whitespace-nowrap">📕 NEW</span>
+    <span class="flex-1 text-xs sm:text-sm truncate">26-12-24 #유라(1993) 도서 추가 📕</span>
+    <span class="text-xs sm:text-sm">→</span>
+  </a>
+  <!-- updates-banner:end -->
+
+  <style>
+    .scope-chip { font-family: inherit; font-weight: 700; font-size: 11px; letter-spacing: .05em; padding: 5px 12px;
+      border: 2px solid #000; background: #fff; color: #000; cursor: pointer; transition: all .15s; }
+    .scope-chip:hover { background: #f3ede0; }
+    .scope-chip[aria-pressed="true"] { background: #000; color: #fff; }
+    @media (min-width: 640px) { .scope-chip { font-size: 12px; padding: 6px 14px; } }
+  </style>
+  <section id="search" class="max-w-xl mx-auto w-full opacity-0 animate-fade-in-delayed flex flex-col gap-4">
+    <input id="search-input" type="text"
+      class="w-full bg-white border-2 border-ink shadow-neo px-4 sm:px-6 py-3 sm:py-4 text-center text-base sm:text-lg focus:outline-none focus:shadow-neo-lg focus:-translate-y-1 transition-all placeholder:text-muted/50 tracking-wide font-sans font-bold"
+      placeholder="최애 이름, 책 제목, 작가, 출판사로 검색">
+
+    <!-- 검색 범위 — 전체 / 인물명(본명 포함) / 제목 / 지은이 / 출판사 -->
+    <div id="search-scope" role="group" aria-label="검색 범위" class="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap">
+      <button type="button" data-scope="all" aria-pressed="true" class="scope-chip">전체</button>
+      <button type="button" data-scope="name" aria-pressed="false" class="scope-chip">인물명</button>
+      <button type="button" data-scope="title" aria-pressed="false" class="scope-chip">제목</button>
+      <button type="button" data-scope="author" aria-pressed="false" class="scope-chip">지은이</button>
+      <button type="button" data-scope="publisher" aria-pressed="false" class="scope-chip">출판사</button>
+    </div>
+
+    <!-- 검색 중에만 보이는 줄 — 결과 수와 '전체 보기' -->
+    <div id="search-bar" class="hidden flex items-center justify-center gap-3 flex-wrap">
+      <span id="search-summary" class="font-sans font-bold text-[11px] sm:text-xs tracking-wide text-muted"></span>
+      <button id="btn-clear-search" class="font-sans font-bold text-[10px] sm:text-xs tracking-widest uppercase border-2 border-ink bg-white hover:bg-neo-pink shadow-neo-sm px-4 py-1.5 hover:-translate-y-0.5 transition-all">✕ 전체 보기</button>
+    </div>
+  </section>
+
+  <section class="v v2" id="shop"><div class="hd"><div><h2>최애의 책방<em>베타</em></h2><p>스타들의 책장을 걸어 다니며 구경해 보세요</p></div><a href="#">책방 들어가기 →</a></div><div class="strip"><a class="g" href="#"><span class="gr"><i class="cv" style="--n:18"></i><i class="cv" style="--n:19"></i><i class="cv" style="--n:20"></i><i class="cv" style="--n:21"></i><i class="cv" style="--n:22"></i></span><span class="pl">진영의 책장</span></a><a class="g" href="#"><span class="gr"><i class="cv" style="--n:23"></i><i class="cv" style="--n:24"></i><i class="cv" style="--n:25"></i><i class="cv" style="--n:26"></i><i class="cv" style="--n:27"></i></span><span class="pl">김유정의 책장</span></a><a class="g" href="#"><span class="gr"><i class="cv" style="--n:28"></i><i class="cv" style="--n:29"></i><i class="cv" style="--n:30"></i><i class="cv" style="--n:31"></i><i class="cv" style="--n:32"></i></span><span class="pl">카리나의 책장</span></a><a class="g" href="#"><span class="gr"><i class="cv" style="--n:33"></i><i class="cv" style="--n:34"></i><i class="cv" style="--n:35"></i><i class="cv" style="--n:36"></i><i class="cv" style="--n:37"></i></span><span class="pl">아이유의 책장</span></a><a class="g" href="#"><span class="gr"><i class="cv" style="--n:38"></i><i class="cv" style="--n:39"></i><i class="cv" style="--n:40"></i><i class="cv" style="--n:41"></i><i class="cv" style="--n:42"></i></span><span class="pl">주훈의 책장</span></a><a class="g" href="#"><span class="gr"><i class="cv" style="--n:43"></i><i class="cv" style="--n:44"></i><i class="cv" style="--n:45"></i><i class="cv" style="--n:46"></i><i class="cv" style="--n:47"></i></span><span class="pl">RM의 책장</span></a></div></section><!-- match-cta:start (독서 취향 매칭 입구 · 한국어 메인에만 둔다) -->
+  <section id="match" class="max-w-xl mx-auto w-full">
+    <a href="match/"
+       class="block relative border-4 border-ink bg-neo-pink shadow-neo p-4 sm:p-5 no-underline text-ink hover:shadow-neo-lg hover:-translate-y-0.5 transition-all">
+      <span class="absolute -top-3 right-3 bg-ink text-neo-yellow font-sans font-black text-[10px] tracking-widest px-2 py-0.5">NEW</span>
+      <h2 class="text-xl sm:text-2xl font-black leading-snug word-break-keep">나랑 독서취향이 비슷한<br>연예인은 누구?</h2>
+      <p class="text-xs sm:text-sm font-bold text-ink/80 mt-1 word-break-keep">표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.</p>
+      <div class="flex items-center justify-center gap-3 my-4" aria-hidden="true">
+        <i class="cv mt" style="--n:1"></i>
+        <span class="bg-ink text-neo-yellow font-sans font-black text-xs px-2 py-1">VS</span>
+        <i class="cv mt" style="--n:2"></i>
+      </div>
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <span class="font-sans font-black text-xs sm:text-sm bg-ink text-neo-yellow border-2 border-ink px-4 py-2">독서 취향 매칭 시작 →</span>
+        <span class="text-[11px] sm:text-xs font-bold text-ink/70">약 1분 · 로그인 없음</span>
+      </div>
+    </a>
+  </section>
+  </main><script>
+const root=document.documentElement;
+const read=()=>{const [v,t]=(location.hash.slice(1)||'1-day').split('-');root.dataset.v=v;root.dataset.theme=t==='night'?'dark':'light';document.getElementById('tb').textContent=t==='night'?'☀ 밝게':'☾ 어둡게';scrollTo(0,0);
+ if(v==='2'){const e=document.querySelector('.v2');scrollTo(0,e.getBoundingClientRect().top-innerHeight*.42)}};
+addEventListener('hashchange',read);read();
+document.querySelector('.snow').innerHTML=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;--s:${3+i%4*1.5}px;--t:${7+i%5*1.6}s;--d:-${(i*1.7)%12}s"></i>`).join('');
+document.addEventListener('click',e=>{if(e.target.closest('a,button'))e.preventDefault()});
+</script></body></html>

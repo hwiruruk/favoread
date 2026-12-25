@@ -1,4 +1,4 @@
-// 최애의 서점 — 스타별 책장을 걸어 다니며 책을 꺼내 보는 3D 서점 시안.
+// 최애의 책방 — 스타별 책장을 걸어 다니며 책을 꺼내 보는 3D 책방 시안.
 // 책 자리와 그림은 tools/build_bookstore.py 가 만든 books.json, img/ 에서 읽는다.
 import * as T from './vendor/three-0.188.min.js';
 
@@ -22,7 +22,7 @@ const ease = t => t < .5 ? 4 * t ** 3 : 1 - ((-2 * t + 2) ** 3) / 2;
 const KEY = 'favorbook-theme';
 let night = false;
 try { night = localStorage.getItem(KEY) === 'dark'; } catch {}
-// 밤에도 벽과 가구의 색은 그대로 두고 빛만 바꾼다. 불을 끄고 등불만 켜 둔 심야 서점.
+// 밤에도 벽과 가구의 색은 그대로 두고 빛만 바꾼다. 불을 끄고 등불만 켜 둔 심야 책방.
 const PAINT = { wall: '#fbfaf6', floor: '#f3f0e7', wood: '#ffffff', back: '#efece2', table: '#ffffff', line: '#2a2925', faint: '#2a2925' };
 
 /* ── 장면 ── */
@@ -144,7 +144,7 @@ function buildRoom() {
   slab(shop, mat.wood, .06, .05, F - B, L, 2.45, (F + B) / 2);
   // 벽 간판
   sign(shop, 2.6, .62, -.8, 3.32, B + .02, (g, w, h, p) => {
-    const tw = text(g, '최애의 서점', w / 2 + .12, h / 2, .36, { weight: 500, color: p.ink });
+    const tw = text(g, '최애의 책방', w / 2 + .12, h / 2, .36, { weight: 500, color: p.ink });
     g.beginPath(); g.arc(w / 2 + .12 - tw / 2 - .17, h / 2, .075, 0, 7);
     g.fillStyle = '#fde047'; g.fill(); g.strokeStyle = p.ink; g.lineWidth = .007; g.stroke();
   }, true);
@@ -611,7 +611,7 @@ function openBook(o) {
   o.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
   drop(); dress(o).then(() => { copy.material = o.material; dirty = true; });
   palm.add(copy); o.visible = false; touch();
-  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, spin: -.32, tilt: .04, focus: document.activeElement };
+  opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: 0, to: 1, spin: .14, tilt: .03, focus: document.activeElement };
   const bay = u.bay?.s, note = bay?.notes[u.id];
   const others = b.r.filter(r => r !== bay?.full).slice(0, 10), more = b.n - others.length - (bay ? 1 : 0);
   $('sheet').firstElementChild.innerHTML = `
@@ -619,6 +619,7 @@ function openBook(o) {
     <h2 id="bt">${esc(b.t)}</h2>
     <p class="au">${esc(b.a)}</p>
     <p class="pub">${esc([b.p, b.d && b.d + '년', b.q && b.q + '쪽'].filter(Boolean).join(' · '))}</p>
+    <section id="lib" hidden></section>
     ${b.b ? `<h3>어떤 책인가요</h3><p class="tx">${esc(b.b)}</p>` : ''}
     ${note ? `<h3>${esc(withJosa(bay.name))} 이 책</h3><p class="tx">${esc(note.k)}</p>${/^https?:/.test(note.u) ? `<a class="src" href="${esc(note.u)}" target="_blank" rel="noopener">출처 보기</a>` : ''}` : ''}
     <h3>${b.n > 1 ? `이 책을 읽은 최애 ${b.n}명` : '이 책을 읽은 최애'}</h3>
@@ -627,6 +628,7 @@ function openBook(o) {
       return i < 0 ? `<span>${esc(r)}</span>` : `<button type="button" data-star="${i}">${esc(r)}의 책장으로</button>`;
     }).join('')}${more > 0 ? `<span>외 ${more}명</span>` : ''}</div>`;
   $('sheet').firstElementChild.scrollTop = 0;
+  $('borrow').setAttribute('aria-expanded', false);
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
   document.body.classList.add('open'); $('close').focus({ preventScroll: true });
@@ -650,8 +652,66 @@ function heldPose() {                                  // 화면 빈 곳 한가�
 }
 function paintMark() {
   const on = opened && marks.has(opened.o.userData.b.t);
-  $('mark').textContent = on ? '책갈피 빼기' : '책갈피 꽂기';
+  $('mark').textContent = on ? '책갈피 빼기' : '책갈피';
   $('marks').lastElementChild.textContent = marks.size;
+}
+
+/* ── 빌려 읽기: 우리 동네 도서관 (도서관 정보나루, 한국) ──
+   LIBRARY_API 에 tools/yes24-proxy 워커 주소를 넣으면 실제 소장·대출 여부를 보여 준다.
+   비워 두면 화면 모양만 예시로 보여 주고, 전국 통합검색 링크는 늘 실제로 동작한다. */
+const LIBRARY_API = '';
+const AREA = {
+  서울: [11, '강남구 강동구 강북구 강서구 관악구 광진구 구로구 금천구 노원구 도봉구 동대문구 동작구 마포구 서대문구 서초구 성동구 성북구 송파구 양천구 영등포구 용산구 은평구 종로구 중구 중랑구'],
+  부산: [21, '강서구 금정구 기장군 남구 동구 동래구 부산진구 북구 사상구 사하구 서구 수영구 연제구 영도구 중구 해운대구'],
+  대구: [22, '군위군 남구 달서구 달성군 동구 북구 서구 수성구 중구'],
+  인천: [23, '강화군 검단구 계양구 남동구 동구 미추홀구 부평구 서구 연수구 영종구 옹진군 제물포구 중구'],
+  광주: [24, '광산구 남구 동구 북구 서구'], 대전: [25, '대덕구 동구 서구 유성구 중구'], 울산: [26, '남구 동구 북구 울주군 중구'], 세종: [29, '세종'],
+  경기: [31, '가평군 고양시 과천시 광명시 광주시 구리시 군포시 김포시 남양주시 동두천시 부천시 성남시 수원시 시흥시 안산시 안성시 안양시 양주시 양평군 여주시 연천군 오산시 용인시 의왕시 의정부시 이천시 파주시 평택시 포천시 하남시 화성시'],
+  강원: [32, '강릉시 고성군 동해시 삼척시 속초시 양구군 양양군 영월군 원주시 인제군 정선군 철원군 춘천시 태백시 평창군 홍천군 화천군 횡성군'],
+  충북: [33, '괴산군 단양군 보은군 영동군 옥천군 음성군 제천시 증평군 진천군 청주시 충주시'],
+  충남: [34, '계룡시 공주시 금산군 논산시 당진시 보령시 부여군 서산시 서천군 아산시 예산군 천안시 청양군 태안군 홍성군'],
+  전북: [35, '고창군 군산시 김제시 남원시 무주군 부안군 순창군 완주군 익산시 임실군 장수군 전주시 정읍시 진안군'],
+  전남: [36, '강진군 고흥군 곡성군 광양시 구례군 나주시 담양군 목포시 무안군 보성군 순천시 신안군 여수시 영광군 영암군 완도군 장성군 장흥군 진도군 함평군 해남군 화순군'],
+  경북: [37, '경산시 경주시 고령군 구미시 김천시 문경시 봉화군 상주시 성주군 안동시 영덕군 영양군 영주시 영천시 예천군 울릉군 울진군 의성군 청도군 청송군 칠곡군 포항시'],
+  경남: [38, '거제시 거창군 고성군 김해시 남해군 밀양시 사천시 산청군 양산시 의령군 진주시 창녕군 창원시 통영시 하동군 함안군 함양군 합천군'],
+  제주: [39, '서귀포시 제주시'],
+};
+const home = store.get('favorbook-store-area', { a: '서울', b: '마포구' });
+function openLibrary() {
+  const box = $('lib');
+  if (!box.hidden) { box.hidden = true; $('borrow').setAttribute('aria-expanded', false); return; }
+  const b = opened.o.userData.b, opt = (v, on) => `<option${v === on ? ' selected' : ''}>${v}</option>`;
+  const towns = () => AREA[home.a][1].split(' ').map(t => opt(t, home.b)).join('');
+  box.innerHTML = `<h3>우리 동네 도서관에서 빌리기</h3>
+    <form><select id="area" aria-label="시·도">${Object.keys(AREA).map(k => opt(k, home.a)).join('')}</select><select id="town" aria-label="시·군·구">${towns()}</select><button class="pill y">찾기</button></form>
+    <div id="libs" aria-live="polite"></div>
+    <a class="src" target="_blank" rel="noopener" href="https://www.nl.go.kr/kolisnet/search/searchResultAllList.do?tab=ALL&keywordType1=title&keyword1=${encodeURIComponent(b.t)}">전국 도서관 통합검색에서 찾기</a>`;
+  box.hidden = false; $('borrow').setAttribute('aria-expanded', true);
+  $('area').onchange = e => { home.a = e.target.value; home.b = AREA[home.a][1].split(' ')[0]; $('town').innerHTML = towns(); };
+  box.querySelector('form').onsubmit = e => { e.preventDefault(); home.b = $('town').value; store.set('favorbook-store-area', home); findLibraries(b); };
+  $('sheet').firstElementChild.scrollTo({ top: box.offsetTop - 20, behavior: still ? 'auto' : 'smooth' });
+}
+const ask = async (path, q) => {
+  const r = await (await fetch(`${LIBRARY_API}${path}?${new URLSearchParams(q)}`, { signal: AbortSignal.timeout(15000) })).json();
+  if (!r.success) throw new Error(r.message);
+  return r.data;
+};
+async function findLibraries(b) {
+  const box = $('libs'), show = (head, list, foot = '') => {
+    if (!box.isConnected) return;
+    box.innerHTML = `<p>${esc(head)}</p>${list.length ? `<ul>${list.map(l => `<li>${/^https?:/.test(l.homepage) ? `<a href="${esc(l.homepage)}" target="_blank" rel="noopener">${esc(l.name)}</a>` : esc(l.name)}<b class="${l.on ? 'on' : ''}">${l.on === undefined ? '확인 중' : l.on === null ? '확인 안 됨' : l.on ? '대출 가능' : '대출 중'}</b></li>`).join('')}</ul>` : ''}${foot && `<p class="eg">${foot}</p>`}`;
+  };
+  if (!LIBRARY_API) return show(`${home.b} 도서관 3곳에 있어요`, [{ name: '가까운 도서관 A', on: true }, { name: '가까운 도서관 B', on: true }, { name: '작은도서관 C', on: false }],
+    '화면 모양을 보여 주는 예시예요. 실제 소장 정보가 아닙니다.');
+  show('도서관을 찾고 있어요', []);
+  try {
+    const d = await ask('/library/check', { title: b.t, author: b.a, region: AREA[home.a][0], focus: home.b });
+    const libs = d.focus.slice(0, 10), head = libs.length ? `${home.b} 도서관 ${d.focus.length}곳에 있어요` : d.regionCount ? `${home.b}에는 없고, ${home.a} 전체에는 ${d.regionCount}곳에 있어요` : `${home.a}에서 이 책이 있는 도서관을 찾지 못했어요`;
+    show(head, libs); if (!libs.length) return;
+    const loan = await ask('/library/loan', { isbn: d.isbn, libCodes: libs.map(l => l.code).join() }).catch(() => ({ results: [] }));
+    libs.forEach(l => { const r = loan.results.find(x => x.code === l.code); l.on = r && !r.error ? r.loanAvailable : null; });
+    show(head, libs, '대출 여부는 전날 기준이라 가기 전에 도서관에 확인해 주세요.');
+  } catch { show('지금은 도서관 정보를 불러오지 못했어요. 아래 통합검색을 이용해 주세요.', []); }
 }
 
 /* ── 매장 안내 · 책갈피 ── */
@@ -700,7 +760,7 @@ let dirty = true, last = 0;
 function touch() { renderer.shadowMap.needsUpdate = true; dirty = true; }
 function paint() {
   root.dataset.theme = night ? 'dark' : 'light';
-  $('night').textContent = night ? '낮 서점' : '심야 서점';
+  $('night').textContent = night ? '낮 책방' : '심야 책방';
   const dull = scenery.weather !== 'clear';            // 흐린 날은 햇빛이 약하다
   for (const k in PAINT) mat[k].color.set(PAINT[k]);
   mat.yellow.emissive.set(night ? '#c98f1c' : '#000');
@@ -815,7 +875,8 @@ function gestures() {
   h.addEventListener('pointermove', e => {
     if (!turn || !opened) return;
     const dx = e.clientX - turn.x, dy = e.clientY - turn.y; turn.m = Math.max(turn.m, Math.abs(dx), Math.abs(dy));
-    opened.spin = turn.s - dx * .009; opened.tilt = clamp(turn.t + dy * .005, -.5, .5); dirty = true;
+    opened.spin = clamp(turn.s - dx * .009, 0, .75);     // 앞표지 쪽으로만 돌아간다
+    opened.tilt = clamp(turn.t + dy * .005, -.5, .5); dirty = true;
   });
   h.addEventListener('pointerup', e => {
     if (turn && turn.m < 6 && opened) {
@@ -826,7 +887,7 @@ function gestures() {
   });
   addEventListener('keydown', e => {
     if (e.key === 'Escape') return opened ? closeBook() : closeGuide();
-    if (opened || e.target.matches('input')) return;
+    if (opened || e.target.matches('input,select')) return;
     if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1);
   });
   $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
@@ -842,6 +903,7 @@ function gestures() {
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
+  $('borrow').onclick = () => opened && openLibrary();
   $('mark').onclick = () => {
     if (!opened) return;
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
@@ -874,7 +936,7 @@ async function start() {
   const bar = p => $('load').style.setProperty('--p', p + '%');
   DB = await (await fetch('books.json')).json(); bar(30);
   await Promise.all(['500 20px "KoPubWorld Batang"', '700 20px "KoPubWorld Batang"', '500 20px "KoPubWorld Dotum"', '700 20px "KoPubWorld Dotum"', '700 20px "Space Grotesk"']
-    .map(f => document.fonts.load(f, '최애의 서점 A').catch(() => {}))); bar(55);
+    .map(f => document.fonts.load(f, '최애의 책방 A').catch(() => {}))); bar(55);
   buildRoom(); buildTable(); table.add(stack.g);
   DB.shelves.forEach(buildBay); scene.add(outside);
   stops.push('가장 많이 읽은 책', ...DB.shelves.map(s => s.name + '의 책장'), '창가 자리');
@@ -889,5 +951,5 @@ async function start() {
 }
 start().catch(e => {
   console.error(e);
-  $('load').querySelector('span').textContent = '이 브라우저에서는 서점을 열 수 없어요. 3D(WebGL)를 지원하는 브라우저로 열어 주세요.';
+  $('load').querySelector('span').textContent = '이 브라우저에서는 책방을 열 수 없어요. 3D(WebGL)를 지원하는 브라우저로 열어 주세요.';
 });

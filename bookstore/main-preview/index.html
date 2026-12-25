@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>최애의 책방, 메인 화면 시안</title>
+<meta name="claude:search" content="최애의 독서 홈 화면에 새 기능 '최애의 책방 베타'를 거는 방법 세 가지를 비교하는 시안. 책방 앞 쇼윈도, 책장 한 칸, 첫 화면 전체를 휴대폰과 PC 화면으로 나란히 보고 낮과 밤을 바꿔 볼 수 있다. 흰 바탕에 가는 선, 노란 포인트.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../../assets/fonts/space-grotesk.css">
+<link rel="stylesheet" href="../../assets/fonts/kopubworld.css">
+<style>
+:root{--serif:"KoPubWorld Batang",serif;--sans:"Space Grotesk","KoPubWorld Dotum",sans-serif;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f6f4ee;color:#111;font:500 16px/1.6 var(--sans);word-break:keep-all;overflow-x:clip}
+main{max-width:1320px;margin:0 auto;padding:clamp(20px,3vw,40px) clamp(16px,3vw,40px) 48px}
+h1{font:700 clamp(26px,3.6vw,40px)/1.25 var(--serif);letter-spacing:-.02em;margin:0 0 18px}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.link{font:700 15px var(--sans);min-height:46px;padding:0 18px;border-radius:99px;border:1px solid #cfccc4;background:#fff;color:#111;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+button:hover,.link:hover{border-color:#111}
+:focus-visible{outline:2px solid #111;outline-offset:2px}
+[role=tab][aria-selected=true]{background:#fde047;border-color:#111}
+button small{font-size:13px;background:#111;color:#fff;border-radius:99px;padding:1px 9px}
+#night{margin-left:auto}
+#say{display:grid;grid-template-columns:1fr 1fr 1fr;gap:clamp(14px,2.4vw,32px);margin:22px 0 26px;padding:18px 0;border-block:1px solid #2a2925}
+#say h2{font:700 15px var(--sans);margin:0 0 4px}#say p{margin:0;font:500 16px/1.65 var(--serif)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3.05fr);gap:clamp(14px,2vw,28px);align-items:start}
+figure{margin:0}figcaption{font-size:14px;font-weight:700;margin-bottom:8px}
+.box{position:relative;overflow:hidden;background:#fff;border:1.5px solid #2a2925;border-radius:10px}
+.box iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0}
+.ph{border-radius:26px}
+@media(max-width:760px){.pair,#say{grid-template-columns:1fr}#night{margin-left:0}#say{gap:14px}}
+</style>
+</head>
+<body>
+<main>
+<h1>홈 화면에 "최애의 책방 베타"를 거는 세 가지 방법</h1>
+<nav>
+<span role="tablist" aria-label="시안 고르기" style="display:contents">
+<button role="tab" data-v="1">1안 책방 앞 쇼윈도 <small>추천</small></button>
+<button role="tab" data-v="2">2안 책장 한 칸</button>
+<button role="tab" data-v="3">3안 첫 화면 전체</button>
+</span>
+<button id="night" aria-pressed="false">밤 화면으로 보기</button>
+<a class="link" href="https://claude.ai/artifact/BLPtcKHEsT1YBkq8ica5Gy">책방 안 보기</a>
+</nav>
+<div id="say" aria-live="polite"></div>
+<div class="pair">
+<figure><figcaption>휴대폰</figcaption><div class="box ph" data-w="390" data-h="800"><iframe title="휴대폰 화면 시안"></iframe></div></figure>
+<figure><figcaption>PC</figcaption><div class="box" data-w="1280" data-h="860"><iframe title="PC 화면 시안"></iframe></div></figure>
+</div>
+</main>
+<script>
+{
+const SAY={
+1:[['어떤 모습','제목 바로 아래에 책방 건물이 서 있어요. 노란 차양 아래 진열창에는 많이 읽힌 책이 놓이고, 눈이 내립니다.'],['눈에 띄는 까닭','흰 화면에서 노란 차양과 책 표지만 색을 가져요. 누르면 정말 가게로 들어가는 느낌이 이어집니다.'],['감안할 점','소개, 검색이 한 화면 아래로 내려갑니다.']],
+2:[['어떤 모습','검색창 아래에 스타별 책장이 한 줄로 이어져요. 옆으로 밀면 다른 스타의 책장이 나옵니다.'],['눈에 띄는 까닭','표지가 화면 끝까지 이어져 자연스럽게 밀어 보게 돼요. 지금 홈 구성을 거의 건드리지 않습니다.'],['감안할 점','스크롤해야 보여서 새 기능을 알리는 힘은 가장 약해요.']],
+3:[['어떤 모습','홈에 들어오면 곧장 책방 안이에요. 사이트 이름이 책방 간판처럼 걸립니다.'],['눈에 띄는 까닭','첫 화면을 통째로 써서 주목도가 가장 높아요. 사이트의 인상 자체가 바뀝니다.'],['감안할 점','검색하러 온 분에게는 한 단계 멀어져요. 베타가 자리 잡은 뒤에 어울립니다.']]};
+let v='1',night=false;
+const tabs=[...document.querySelectorAll('[role=tab]')],boxes=[...document.querySelectorAll('.box')],n=document.getElementById('night');
+const draw=()=>{
+ tabs.forEach(t=>t.setAttribute('aria-selected',t.dataset.v===v));
+ n.setAttribute('aria-pressed',night);n.textContent=night?'낮 화면으로 보기':'밤 화면으로 보기';
+ document.getElementById('say').innerHTML=SAY[v].map(([a,b])=>`<div><h2>${a}</h2><p>${b}</p></div>`).join('');
+ boxes.forEach(b=>{b.firstElementChild.src=`home.html#${v}-${night?'night':'day'}`});
+};
+const fit=()=>boxes.forEach(b=>{const w=+b.dataset.w,h=+b.dataset.h,k=b.clientWidth/w,f=b.firstElementChild;f.style.width=w+'px';f.style.height=h+'px';f.style.transform=`scale(${k})`;b.style.height=h*k+'px'});
+tabs.forEach(t=>t.onclick=()=>{v=t.dataset.v;draw()});n.onclick=()=>{night=!night;draw()};
+const ro=new ResizeObserver(fit);boxes.forEach(b=>ro.observe(b.parentElement));fit();draw();
+}
+</script>
+</body>
+</html>
