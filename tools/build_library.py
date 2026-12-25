@@ -1,7 +1,7 @@
 """최애의 책방 책마다 어느 공공도서관에 있는지 미리 모아 둔다 (인증키·하루 한도 없음).
 
 국립중앙도서관 국가자료종합목록(KOLIS-NET) 통합검색 화면에서
-  책 제목·지은이 → 같은 책의 판본 → 판본별 소장 도서관 → 도서관 주소
+  책 제목·지은이·출판사 → 그 책의 판본 → 판본별 소장 도서관 → 도서관 주소
 를 차례로 읽어 저장한다. 방문자는 이 파일만 읽으므로 조회가 몇 번이든 상관없다.
 
   bookstore/library/libs.json = {"at": 날짜, "libs": [[이름, 시도, 시군구, 홈페이지]]}
@@ -85,19 +85,22 @@ def works_of(page, t, a=None):
 
 
 def find(b):
-    """책 한 권 → [도서관 번호]. 책 이름과 지은이로 찾고, 없으면 책 이름만으로 찾아 지은이를 견준다."""
+    """책 한 권 → [도서관 번호]. 사이트에 있는 그 책(같은 출판사)만 찾고, 없을 때만 출판사를 빼고 찾는다."""
     t = b['t']
     a = re.sub(r'\s(?:외|편|편집|엮음|등저|저|글|지음)$', '', re.split(r'[,(/;]', b['a'])[0].strip())
     # 한 글자 이름('하퍼 리'의 '리')이 섞이면 검색이 비므로 가장 긴 낱말로 찾는다
     word = max(re.split(r'[\s.·]+', a), key=len) if a else ''
     short = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^\]]*\]|초판본|세트', ' ', re.split(r'\s*[:;]\s*', t)[0])).strip() or t
+    pub = re.sub(r'\([^)]*\)|주식회사|㈜|도서출판', '', b['p']).strip()
     works = {}
-    for kw, both in dict.fromkeys(((short, True), (short, False), (t, True))):
+    for kw, both, by in dict.fromkeys(((short, True, pub), (short, True, ''), (short, False, ''), (t, True, ''))):
         if both and len(word) < 2:
             continue
         q = dict(tab='BKGM', keywordType1='title', keyword1=kw)
         q2 = dict(operator1='AND', keywordType2='author', keyword2=word) if both else {}
-        for n in range(1, 11):                      # 고전은 판본 묶음이 수백 개라 100건씩 끝까지 본다
+        if by:
+            q2.update(operator2='AND', keywordType3='publisher', keyword3=by)
+        for n in range(1, 7):                       # 한 번에 100건
             page = get('search/searchResultList.do', **q, **q2, pageSize=100, pageNum=n)
             if 'searchParamForm' not in page:
                 raise RuntimeError('검색 화면 형식이 바뀌었습니다')
@@ -108,10 +111,10 @@ def find(b):
         if works:
             break
     libs = set()
-    for key in most(works, 40):
+    for key in most(works, 8):
         page = get('search/searchResultEditonList.do', **q, ufKey=key, bibPageSize=50)
         eds = {k: int(n.replace(',', '')) for k, n in re.findall(r"fnLibList\('(\d+)'[^>]*>\s*([\d,]+)\s*개관", page)}
-        for k in most(eds, 8):
+        for k in most(eds, 4):
             libs.update(re.findall(r"fnPopupDetail\('(\d+)'", get('search/include/searchResultHoldingLib.do', bibKey=k)))
     return sorted(libs, key=int)
 
@@ -191,7 +194,7 @@ if __name__ == '__main__':
     books, count = {}, {}
     for v in json.load(open(os.path.join(ROOT, 'data.json'), encoding='utf-8'))['celebs'].values():
         for b in v['books']:
-            books.setdefault(b['title'], {'t': b['title'], 'a': b.get('author') or ''})
+            books.setdefault(b['title'], {'t': b['title'], 'a': b.get('author') or '', 'p': b.get('publisher') or ''})
             count[b['title']] = count.get(b['title'], 0) + 1
     c = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {'books': {}, 'libs': {}}
     c['at'] = datetime.date.today().isoformat()
