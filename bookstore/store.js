@@ -606,6 +606,17 @@ async function starShelf(full) {
   return { ...split(nm(full)), full, count: ids.length, notes, pages: Array.from({ length: pages }, (_, p) => out.filter((_, i) => i % pages === p)) };
 }
 let bringing = 0;
+// 그 사람의 최애의 독서 페이지. 영문 주소는 표(en_slugs)에서 찾고, 없으면 한국어 페이지로 보낸다
+const slugs = once(() => getJSON(DATA + 'data/en_slugs.json').then(d => d.celeb));
+async function linkPage(a, full) {
+  a.dataset.full = full; a.href = `${SITE}share/${encodeURIComponent(full.replace(/[/\\]/g, '_'))}.html`;
+  const slug = EN && (await slugs().catch(() => ({})))[full];
+  if (slug && a.dataset.full === full) a.href = `${SITE}en/share/${slug}.html`;
+}
+function keepPlace() {                                 // 뒤로 가기로 돌아오면 이 책장 앞에서 다시 시작한다
+  const s = shelfHere(); if (!s) return;
+  const u = new URL(location); u.searchParams.set('star', s.full); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
+}
 async function bringStar(full, title) {                // 지금 선 자리의 책장을 그 사람 것으로 바꾼다
   closeGuide();
   let i = DB.shelves.findIndex(s => s.full === full);
@@ -657,6 +668,7 @@ function label() {
   const pages = win ? 1 : bay ? bay.s.pages.length : DB.table.length, page = bay ? bay.page : stack.page;
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
+  if (bay) linkPage($('page'), bay.s.full); else { $('page').removeAttribute('href'); delete $('page').dataset.full; }
   $('swap').hidden = pages < 2; $('guest').hidden = !bay; showStamps();
   $('swap').textContent = `${at ? tr('책 바꿔 꽂기', 'More books') : tr('다른 책 보기', 'More books')} ${page + 1}/${pages}`;
   const here = win ? [] : bay ? bay.books : stack.books;
@@ -685,6 +697,12 @@ function bayAt() {
   const hit = ray.intersectObjects(bays.map(b => b.g), true).find(h => h.object.isMesh);
   if (!hit) return 0;
   return bays.findIndex(b => { let o = hit.object; while (o && o !== b.g) o = o.parent; return o; }) + 1;
+}
+function onSign() {                                    // 앞에 선 책장의 이름판을 가리켰는지
+  const bay = bays[at - 1]; if (!bay) return false;
+  const hit = ray.intersectObject(bay.g, true).find(h => h.object.isMesh); if (!hit) return false;
+  const p = bay.g.worldToLocal(hit.point.clone());
+  return p.y > TOP + .06 && p.y < TOP + .34 && Math.abs(p.x) < .5;
 }
 function atWindow() {                                  // 빈 창을 가리켰는지
   const { origin: o, direction: d } = ray.ray, t = (L - o.x) / d.x;
@@ -777,7 +795,7 @@ function openBook(o, dir = 0) {
   const bay = u.bay?.s, note = bay?.notes[u.id];
   const who = [...(bay ? [bay.full] : []), ...b.r.filter(r => r !== bay?.full)].slice(0, 10), more = b.n - who.length;
   $('sheet').firstElementChild.innerHTML = `
-    <p class="from">${bay ? esc(tr(bay.name + '의 책장에서', 'From ' + shelfOf(bay.name))) : tr('최애들이 가장 많이 읽은 책', 'Most read by the stars')}${place.all > 1 ? ` <span>${place.n}/${place.all}</span>` : ''}</p>
+    <p class="from">${bay ? `<a>${esc(tr(bay.name + '의 책장에서', 'From ' + shelfOf(bay.name)))}</a>` : tr('최애들이 가장 많이 읽은 책', 'Most read by the stars')}${place.all > 1 ? ` <span>${place.n}/${place.all}</span>` : ''}</p>
     <h2 id="bt">${esc(tt(b))}</h2>${EN && b.te && b.te !== b.t ? `
     <p class="pub"><span lang="ko">${esc(b.t)}</span>${/\*$/.test(b.te) ? ' · English title is machine-translated' : ''}</p>` : ''}
     <p class="au">${esc(au(b))}</p>
@@ -787,6 +805,7 @@ function openBook(o, dir = 0) {
     ${note ? `<h3>${esc(tr(withJosa(bay.name) + ' 이 책', bay.name + ' and this book'))}</h3><p class="tx">${esc(note.k)}</p>` : ''}
     <h3>${b.n > 1 ? tr(`이 책을 읽은 최애 ${b.n}명`, `Read by ${b.n} stars`) : tr('이 책을 읽은 최애', 'Read by')}</h3>
     <ul class="who">${who.map(n => reader(n, bay?.full)).join('')}</ul>${more > 0 ? `<button class="pill" id="more" type="button">${tr(`${more}명 더 보기`, `Show ${more} more`)}</button>` : ''}`;
+  if (bay) linkPage($('sheet').querySelector('.from a'), bay.full);
   fillSources(b.t);
   if (more > 0) $('more').onclick = async e => {
     const btn = e.target; btn.disabled = true;
@@ -952,12 +971,14 @@ async function stamp(k) {
 const INFO = tr([
   ['도서관에서 빌리기 <em>준비 중</em>', '책마다 우리 동네 어느 도서관에 있는지 알려 드릴 예정이에요.'],
   ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
+  ['독서 기록 보기', '책장 이름을 누르면 최애의 독서에 있는 그 사람의 페이지로 가요.'],
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
   ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
 ], [
   ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf.'],
+  ['Reading list', 'Tap the shelf name to open that star’s page on My Bias Book.'],
   ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
   ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
   ['Bookmarks', 'Keep the books you like. They are saved only in this browser.'],
@@ -1125,7 +1146,7 @@ function gestures() {
     const o = pick(e.clientX, e.clientY);
     // 꺼낸 책이 돌면서 손끝을 비켜 가도 같은 자리면 계속 들고 있는다
     if (mine(o)) hold(o, e.clientX, e.clientY); else drop();
-    room.classList.toggle('point', !!o || bayAt() > 0 && bayAt() !== at || at !== WINDOW && !bayAt() && atWindow());
+    room.classList.toggle('point', !!o || bayAt() > 0 && bayAt() !== at || onSign() || at !== WINDOW && !bayAt() && atWindow());
   });
   const up = e => {
     if (!down) return;
@@ -1139,6 +1160,7 @@ function gestures() {
     if (mine(o)) return openBook(o);
     if (o?.userData.flat) return go(0);
     const b = bayAt(); if (b && b !== at) return go(b);
+    if (onSign()) return $('page').click();
     if (!b && atWindow()) go(WINDOW);
   };
   room.addEventListener('pointerup', up); room.addEventListener('pointercancel', up);
@@ -1204,6 +1226,8 @@ function gestures() {
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
     store.set('favorbook-store-marks', [...marks]); paintMark();
   };
+  $('page').addEventListener('click', keepPlace);
+  $('sheet').addEventListener('click', e => { if (e.target.closest('.from a')) keepPlace(); });
   $('stamps').onclick = () => guide('book');
   $('guest').onclick = () => { closeGuide(); $('find').focus(); };
   $('find').oninput = search;

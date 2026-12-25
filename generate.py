@@ -7398,8 +7398,8 @@ def _en_showcase():
         ('표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.', 'Pick a book cover 10 times and we’ll find the star who shares your taste.'),
         ('독서 취향 매칭 시작 →', 'Start Book Match →'),
         ('약 1분 · 로그인 없음', 'About 1 minute · No login'),
-        ('첫 번째, 최애의 책방', 'First, My Bias Bookstore'),
-        ('두 번째, 독서 취향 매칭', 'Second, Book Match'),
+        ('>최애의 책방</button>', '>Bookstore</button>'),
+        ('>독서 매칭</button>', '>Book Match</button>'),
         ('href="/bookstore/"', 'href="/en/bookstore/"'),
         ('href="/match/"', 'href="/en/match/"'),
     ):

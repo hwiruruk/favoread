@@ -54,7 +54,12 @@ header>*{pointer-events:auto}
 #stop .ar{height:48px;border-radius:50%;font-size:18px}
 #stop .ar:hover{background:var(--hover)}
 #stop div{text-align:center;line-height:1.35}
-#stop strong{display:block;font:700 16px/1.4 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page{display:flex;justify-content:center;align-items:baseline;gap:8px;text-decoration:none;min-width:0}
+#page span{flex:none;font-size:13px;font-weight:700;color:var(--ink);background:linear-gradient(transparent 62%,var(--yellow) 0)}
+:root[data-theme=dark] #page span{background:none;color:var(--yellow)}
+#page:not([href]) span{display:none}
+#page[href]:hover strong,#sheet .from a:hover{text-decoration:underline;text-underline-offset:4px}
+#stop strong{display:block;min-width:0;font:700 16px/1.4 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #swap,#guest{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:3px 8px}
 #swap:hover,#guest:hover{color:var(--ink)}
 .open #stop{opacity:0;pointer-events:none;transform:translate(-50%,20px)}
@@ -77,6 +82,7 @@ header>*{pointer-events:auto}
 .flip:hover{border-color:var(--ink)}
 .open .flip{visibility:visible;opacity:1}
 #before{left:24px}#after{right:calc(min(420px,44vw) + 48px)}
+#sheet .from a{text-underline-offset:3px;text-decoration-color:var(--border)}
 #sheet .from span{font-weight:500;margin-left:6px}
 #sheet{position:fixed;z-index:4;background:var(--bg);border:1px solid var(--border);display:flex;flex-direction:column;visibility:hidden;opacity:0;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s .45s;right:24px;top:24px;bottom:24px;width:min(420px,44vw);transform:translateX(40px)}
 .open #sheet{visibility:visible;opacity:1;transform:none;transition-delay:0s}
@@ -177,7 +183,7 @@ header>*{pointer-events:auto}
 </header>
 <nav id="stop" aria-label="책장 이동">
   <button class="ar" id="prev" type="button" aria-label="이전 책장">←</button>
-  <div><strong id="where" aria-live="polite"></strong><button id="swap" type="button"></button><button id="guest" type="button" hidden>다른 최애 책장</button></div>
+  <div><a id="page"><strong id="where" aria-live="polite"></strong><span>독서 기록 보기</span></a><button id="swap" type="button"></button><button id="guest" type="button" hidden>다른 최애 책장</button></div>
   <button class="ar" id="next" type="button" aria-label="다음 책장">→</button>
 </nav>
 <button class="pill" id="stamps" type="button" aria-expanded="false" hidden></button>
