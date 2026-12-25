@@ -757,6 +757,7 @@ function paintMark() {
 /* ── 빌려 읽기: 우리 동네 도서관 (한국) ──
    tools/build_library.py 가 전국 도서관 통합검색에서 미리 모아 둔 library/시도.json 만 읽는다.
    그래서 인증키도, 하루 조회 한도도 없다. 대출 중인지는 도서관 홈페이지에서 확인한다. */
+const LIBRARY = false;                                  // 목록을 다 모으면 true 로 바꿔 버튼을 보인다
 const AREAS = '서울 경기 인천 부산 대구 광주 대전 울산 세종 강원 충북 충남 전북 전남 경북 경남 제주'.split(' ');
 const home = store.get('favorbook-store-area', { a: '서울', b: '' });
 const areaFile = {};
@@ -998,6 +999,7 @@ function gestures() {
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
+  $('borrow').hidden = !LIBRARY;
   $('borrow').onclick = () => opened && openLibrary();
   $('mark').onclick = () => {
     if (!opened) return;
