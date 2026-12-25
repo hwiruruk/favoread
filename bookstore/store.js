@@ -863,7 +863,7 @@ async function openLibrary() {
   try { [all, ids] = await Promise.all([loadLib('libs'), loadLib(shard(b.t))]); ids = ids[b.t]; } catch { if (opened?.o.userData.b === b && !box.hidden) say('도서관 목록을 불러오지 못했어요.'); return; }
   if (opened?.o.userData.b !== b || box.hidden) return;
   if (!ids?.length) return say('이 책은 아직 도서관 목록에 없어요. 아래에서 직접 검색해 보세요.');
-  const libs = ids.map(i => all.libs[i]);              // [이름, 시도, 시군구, 홈페이지]
+  const libs = ids.map(i => all.libs[i]).filter(Boolean).sort((x, y) => x[2].localeCompare(y[2], 'ko') || x[0].localeCompare(y[0], 'ko'));              // [이름, 시도, 시군구, 홈페이지]
   const tally = (list, k) => list.reduce((m, l) => m.set(l[k], (m.get(l[k]) || 0) + 1), new Map());
   const chips = (k, names, count) => `<div class="chips" role="group">${names.map(n => `<button type="button" data-${k}="${esc(n)}"${count.get(n) ? '' : ' disabled'}>${n === '*' ? '전체' : esc(n)} <small>${count.get(n) || 0}</small></button>`).join('')}</div>`;
   const draw = () => {

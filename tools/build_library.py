@@ -175,7 +175,7 @@ def write(c, books):
         if area == '전남' and town in GWANGJU:
             area = '광주'
         libs.append((area, town, name, home, key))
-    libs.sort()
+    # 순번은 모은 차례 그대로 둔다. 새 도서관은 뒤에만 붙으므로, 브라우저에 예전 파일이 남아 있어도 이름이 엇갈리지 않는다
     at = {x[4]: i for i, x in enumerate(libs)}
     files = [{} for _ in range(128)]
     for t in sorted(c['books']):
