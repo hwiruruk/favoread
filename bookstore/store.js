@@ -815,6 +815,7 @@ function openBook(o, dir = 0) {
     } catch { btn.disabled = false; btn.textContent = tr('불러오지 못했어요. 다시 누르기', 'Could not load. Tap to retry'); }
   };
   $('sheet').firstElementChild.scrollTop = 0;
+  track('book_open', { book_title: b.t });
   if (!$('lib').hidden) openLibrary();                 // 도서관을 보다가 옆 책으로 넘기면 그 책의 도서관을 보여 준다
   $('buy').href = b.g ? `https://www.yes24.com/product/goods/${b.g}` : `https://www.yes24.com/product/search?domain=BOOK&query=${encodeURIComponent(b.t)}`;
   paintMark(); closeGuide();
@@ -843,6 +844,9 @@ function paintMark() {
   $('mark').textContent = on ? tr('책갈피 빼기', 'Remove bookmark') : tr('책갈피', 'Bookmark');
   $('marks').lastElementChild.textContent = marks.size;
 }
+
+/* 구글 애널리틱스: 무엇을 눌렀는지만 센다. 고른 동네와 검색어는 보내지 않는다 */
+const track = (name, data) => window.gtag?.('event', 'bookstore_' + name, data);
 
 /* ── 도서관에서 찾기 (한국) ──
    tools/build_library.py 가 국립중앙도서관 국가자료종합목록(KOLIS-NET)에서 모아 둔 library/ 를 읽어, 시·도 → 시·군·구 → 도서관 이름으로 보여 준다.
@@ -1230,7 +1234,7 @@ function gestures() {
   $('map').onclick = () => { if (opened) closeBook(); guide('map'); };
   $('marks').onclick = () => { if (opened) closeBook(); guide('marks'); };
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
-  $('borrow').onclick = () => { if (!opened) return; if ($('lib').hidden) openLibrary(); else closeLibrary(); };
+  $('borrow').onclick = () => { if (!opened) return; if ($('lib').hidden) { openLibrary(); track('library_open', { book_title: opened.o.userData.b.t }); } else closeLibrary(); };
   $('borrow').hidden = EN;                               // 한국 도서관 검색이라 한국어판에만 둔다
   if (EN) $('buy').textContent = 'Book info (Yes24, Korean)';
   $('mark').onclick = () => {
@@ -1238,7 +1242,8 @@ function gestures() {
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
     store.set('favorbook-store-marks', [...marks]); paintMark();
   };
-  $('page').addEventListener('click', keepPlace);
+  $('page').addEventListener('click', () => { track('reading_list_click', { star: shelfHere()?.full }); keepPlace(); });
+  $('buy').addEventListener('click', () => opened && track('yes24_click', { book_title: opened.o.userData.b.t }));
   $('sheet').addEventListener('click', e => { if (e.target.closest('.from a')) keepPlace(); });
   $('stamps').onclick = () => guide('book');
   $('guest').onclick = $('lens').onclick = openFind;
@@ -1256,7 +1261,7 @@ function gestures() {
     if (b.dataset.k) stamp(b.dataset.k);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
-    if (b.dataset.who) bringStar(b.dataset.who, b.dataset.t);
+    if (b.dataset.who) { track('bring_shelf', { star: b.dataset.who }); bringStar(b.dataset.who, b.dataset.t); }
   };
   $('sheet').addEventListener('click', e => {
     const b = e.target.closest('[data-star]'); if (!b) return;
