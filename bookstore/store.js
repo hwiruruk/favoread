@@ -553,11 +553,12 @@ const extras = once(async () => {
   const [a, b] = await Promise.all(['blurbs', 'bookinfo'].map(f => getJSON(`${DATA}data/${f}.json`).then(d => d.books).catch(() => ({}))));
   return { blurbs: a, info: b };
 });
-const remote = memo(u => new Promise(ok => {
+const loadImage = u => new Promise(ok => {
   if (!u) return ok(null);
   const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer';
   i.onload = () => ok(i.naturalWidth > 4 ? i : null); i.onerror = () => ok(null); i.src = u;
-}));
+});
+const remote = memo(loadImage);
 const soon = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(ok, ms, null))]);
 const thin = i => i && i.naturalWidth >= 8 && i.naturalWidth / i.naturalHeight <= .4 ? i : null;
 const rnd = (t, salt = '') => { let h = 2166136261; for (const c of t + salt) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; return ((Math.imul(h, 2246822519) ^ h >>> 13) >>> 0) / 4294967295; };
@@ -744,16 +745,30 @@ function turn(dir) {
   }
   openBook(o, dir);
 }
+// 책장용 표지는 400픽셀이라, 펼친 책에는 큰 표지(1200픽셀)를 받아 갈아 끼운다. 큰 것이 없는 책은 그대로 둔다
+async function sharpen(copy, o, b) {
+  if (!b.g || !b.v) return;
+  const [img] = await Promise.all([loadImage(`https://image.yes24.com/goods/${b.g}/XL`), dress(o)]);
+  if (!img || img.naturalHeight < 500 || copy.parent !== palm) return;
+  const tex = new T.CanvasTexture(img); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+  copy.userData.sharp = new T.MeshLambertMaterial({ map: tex });
+  copy.material = o.material.map((m, i) => i === 2 ? copy.userData.sharp : m); dirty = true;
+}
+function putAway(copy) {
+  palm.remove(copy);
+  const m = copy.userData.sharp; if (m) { m.map.dispose(); m.dispose(); }
+}
 function openBook(o, dir = 0) {
   if (opened && !dir) return;
   const before = opened, far = roomFor();
-  if (gone) { palm.remove(gone.copy); gone = null; }
+  if (gone) { putAway(gone.copy); gone = null; }
   if (before) gone = { copy: before.copy, b: before.o.userData.b, side: before.side, to: -dir * far };
   const u = o.userData, b = u.b;
   o.updateWorldMatrix(true, false);
   const copy = new T.Mesh(o.geometry, o.material);
   o.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
-  drop(); dress(o).then(() => { copy.material = o.material; dirty = true; });
+  drop(); dress(o).then(() => { if (!copy.userData.sharp) copy.material = o.material; dirty = true; });
+  sharpen(copy, o, b);
   palm.add(copy); o.visible = false; touch();
   opened = { o, copy, p: copy.position.clone(), q: copy.quaternion.clone(), k: dir ? 1 : 0, to: 1, side: dir * far, focus: before ? before.focus : document.activeElement };
   const g = groupOf(u), i = g.books.indexOf(o), place = placeOf(o);
@@ -798,7 +813,7 @@ function heldPose(b = opened.o.userData.b, side = opened.side) {                
   const wide = innerWidth > 720, panel = innerWidth - roomFor();
   const cx = wide ? (innerWidth - panel) / innerWidth - 1 : 0, cy = wide ? 0 : .5;
   const tan = Math.tan(camera.fov * Math.PI / 360), a = innerWidth / innerHeight;
-  const fh = wide ? .62 : .31, fw = wide ? .62 * (innerWidth - panel) / innerWidth : .6;
+  const fh = wide ? .48 : .31, fw = wide ? .62 * (innerWidth - panel) / innerWidth : .6;
   const d = Math.max(b.h / (2 * tan * fh), b.w / (2 * tan * a * fw));
   const p = new T.Vector3(cx * d * tan * a + side * 2 * d * tan / innerHeight, cy * d * tan, -d).applyMatrix4(camera.matrixWorld);
   const q = camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(0, FACE, 0)));       // 앞표지가 화면과 나란히
@@ -1060,7 +1075,7 @@ function frame(ms) {
     const d = opened.to - opened.k;
     if (d) {
       opened.k = still ? opened.to : clamp(opened.k + Math.sign(d) * dt * 1.7, 0, 1); dirty = true;
-      if (!opened.k) { opened.o.visible = true; palm.remove(opened.copy); opened = null; touch(); }
+      if (!opened.k) { opened.o.visible = true; putAway(opened.copy); opened = null; touch(); }
     }
   }
   if (opened?.side && !opened.drag) {                  // 옆에서 들어오거나, 끌다 놓은 책이 제자리로
@@ -1068,7 +1083,7 @@ function frame(ms) {
   }
   if (gone) {
     gone.side += (gone.to - gone.side) * (1 - Math.exp(-dt * 11)); dirty = true;
-    if (still || !opened || Math.abs(gone.to - gone.side) < 4) { palm.remove(gone.copy); gone = null; }
+    if (still || !opened || Math.abs(gone.to - gone.side) < 4) { putAway(gone.copy); gone = null; }
   }
   fall(dt);
   if (!dirty) return;
@@ -1183,7 +1198,7 @@ function gestures() {
   $('night').onclick = () => { night = !night; try { localStorage.setItem(KEY, night ? 'dark' : 'light'); } catch {} paint(); };
   $('borrow').hidden = !LIBRARY;
   $('borrow').onclick = () => opened && openLibrary();
-  if (EN) $('buy').textContent = 'View on Yes24 (Korean)';
+  if (EN) $('buy').textContent = 'Book info (Yes24, Korean)';
   $('mark').onclick = () => {
     if (!opened) return;
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
