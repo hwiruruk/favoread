@@ -386,7 +386,7 @@ setScenery();
 const ROW = [.62, 1.17, 1.72], TOP = 2.27;
 const bays = [];
 function buildBay(s, i) {
-  const g = new T.Group();
+  const g = new T.Group(), bay = { s, g, page: 0, books: [], shelf: new T.Group() };
   if (i < 4) g.position.set([-2.72, -1.16, .4, 1.96][i], 0, 0);
   else { g.position.set(R - D, 0, [1.3, 2.86][i - 4]); g.rotation.y = -Math.PI / 2; }
   shop.add(g);
@@ -399,14 +399,13 @@ function buildBay(s, i) {
   slab(g, mat.wood, W + .12, .05, D + .05, 0, 2.685, -D / 2 + .02);
   slab(g, mat.wood, .98, .25, .02, 0, TOP + .2, .005);
   sign(g, .98, .25, 0, TOP + .2, .0165, (c, w, h, p) => {
-    text(c, `${s.name}의 책장`, w / 2, .1, .1, { color: p.ink, max: .86 });
-    text(c, [s.group, `${s.count}권`].filter(Boolean).join('  ·  '), w / 2, .198, .044, { font: '"Space Grotesk"', weight: 700, color: p.soft, max: .86 });
+    text(c, `${bay.s.name}의 책장`, w / 2, .1, .1, { color: p.ink, max: .86 });
+    text(c, [bay.s.group, `${bay.s.count}권`].filter(Boolean).join('  ·  '), w / 2, .198, .044, { font: '"Space Grotesk"', weight: 700, color: p.soft, max: .86 });
   });
   // 간판을 비추는 작은 등
   slab(g, mat.yellow, .5, .035, .05, 0, 2.64, .13);
   lines(g, [-.12, 2.66, .02, -.12, 2.66, .11, .12, 2.66, .02, .12, 2.66, .11]);
   glow(g, 0, 2.63, .16, .55);
-  const bay = { s, g, page: 0, books: [], shelf: new T.Group() };
   g.add(bay.shelf); bays.push(bay);
 }
 
@@ -422,11 +421,11 @@ function spineMat(sheet, ids) {
   if (rowMat.has(sheet.id)) return rowMat.get(sheet.id);
   const m = new T.MeshLambertMaterial({ color: '#e8e4d8' });
   rowMat.set(sheet.id, m);
-  m.ready = image(file('s', sheet.id)).then(img => {
+  m.ready = (sheet.live ? liveSpines(sheet, ids) : image(file('s', sheet.id))).then(img => {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
     ids.forEach((id, j) => {
-      const b = DB.books[id]; if (b.s) return;
+      const b = DB.books[id]; if (sheet.live ? sheet.ok[j] : b.s) return;
       const [r, gg, bb] = [1, 3, 5].map(k => parseInt(b.c.slice(k, k + 2), 16));
       g.save(); g.translate(j * 56 + 28, 40); g.scale((56 / b.k) / (760 / b.h), 1); g.rotate(Math.PI / 2);
       g.fillStyle = r * .3 + gg * .59 + bb * .11 > 140 ? '#1a1a1a' : '#fbfaf6';
@@ -441,6 +440,20 @@ function spineMat(sheet, ids) {
 }
 const coverMats = new Map();
 function coverMat(id, sheet, j) {
+  if (sheet.live && !coverMats.has(id)) coverMats.set(id, soon(remote(DB.books[id].cu), 8000).then(img => {
+    const b = DB.books[id], c = document.createElement('canvas'); c.width = 275; c.height = 400;
+    const g = c.getContext('2d');
+    if (img) g.drawImage(img, 0, 0, 275, 400);
+    else {                                             // 표지를 못 받으면 표지 색 위에 제목을 적는다
+      g.fillStyle = b.c; g.fillRect(0, 0, 275, 400); g.fillStyle = '#fbfaf6'; g.fillRect(24, 60, 227, 190);
+      g.fillStyle = '#111'; g.textAlign = 'center'; g.font = '700 27px "KoPubWorld Batang",serif';
+      const out = ['']; for (const ch of b.t) { if (g.measureText(out.at(-1) + ch).width > 195) out.push(''); out[out.length - 1] += ch; }
+      out.slice(0, 4).forEach((l, i, a) => g.fillText(l.trim(), 137, 150 - (a.length - 1) * 18 + i * 37));
+      g.font = '500 17px "KoPubWorld Dotum",sans-serif'; g.fillText(b.a.slice(0, 16), 137, 234);
+    }
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    return new T.MeshLambertMaterial({ map: tex });
+  }));
   if (!coverMats.has(id)) coverMats.set(id, coverSheet(sheet.id).then(img => {
     const c = document.createElement('canvas'); c.width = 275; c.height = 400;
     c.getContext('2d').drawImage(img, j % sheet.cols * 275, Math.floor(j / sheet.cols) * 400, 275, 400, 0, 0, 275, 400);
@@ -518,6 +531,92 @@ function fillTable() {
   touch();
 }
 
+/* ── 손님 책장: 기본 여섯 명 말고도 홈페이지에 있는 누구든 불러와 꽂는다 ──
+   홈의 data.json 을 그대로 읽으므로 새로 올라온 사람과 책도 바로 나온다. 표지는 예스24에서 받는다. */
+const DATA = '../';
+const once = fn => { let p; return () => p ??= fn().catch(e => { p = null; throw e; }); };
+const getJSON = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+const people = once(async () => {
+  const { celebs } = await getJSON(DATA + 'data.json'), readers = new Map();
+  for (const n in celebs) for (const b of celebs[n].books) { const l = readers.get(b.title) || []; if (!l.includes(n)) l.push(n); readers.set(b.title, l); }
+  return { celebs, readers };
+});
+const extras = once(async () => {
+  const [a, b] = await Promise.all(['blurbs', 'bookinfo'].map(f => getJSON(`${DATA}data/${f}.json`).then(d => d.books).catch(() => ({}))));
+  return { blurbs: a, info: b };
+});
+const remote = memo(u => new Promise(ok => {
+  if (!u) return ok(null);
+  const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer';
+  i.onload = () => ok(i.naturalWidth > 4 ? i : null); i.onerror = () => ok(null); i.src = u;
+}));
+const soon = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(ok, ms, null))]);
+const thin = i => i && i.naturalWidth >= 8 && i.naturalWidth / i.naturalHeight <= .4 ? i : null;
+const rnd = (t, salt = '') => { let h = 2166136261; for (const c of t + salt) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; return ((Math.imul(h, 2246822519) ^ h >>> 13) >>> 0) / 4294967295; };
+async function liveSpines(sheet, ids) {
+  const imgs = await Promise.all(ids.map(id => soon(remote(DB.books[id].su), 7000).then(thin)));
+  const c = document.createElement('canvas'); c.width = 56 * ids.length; c.height = 760;
+  const g = c.getContext('2d');
+  ids.forEach((id, j) => { g.fillStyle = DB.books[id].c; g.fillRect(j * 56, 0, 56, 760); if (imgs[j]) g.drawImage(imgs[j], j * 56, 0, 56, 760); });
+  sheet.ok = imgs.map(Boolean);
+  return c;
+}
+let liveNo = 0;
+async function starShelf(full) {
+  const [{ celebs, readers }, { blurbs, info }, said] = await Promise.all([people(), extras(),
+    getJSON(`${DATA}data/detail/${encodeURIComponent(full)}.json`).catch(() => ({}))]);
+  const list = [...new Map(celebs[full].books.map(b => [b.title, b])).values()], notes = {};
+  const size = await Promise.all(list.map(b => list.length <= 24 ? soon(Promise.all([remote(b.coverUrl), remote(b.spineUrl).then(thin)]), 5000) : null));
+  const ids = list.map((b, i) => {
+    const t = b.title, [cov, sp] = size[i] || [], x = info[t] || {};
+    let id = DB.books.findIndex(o => o.t === t);
+    if (id < 0) {
+      const h = .4 + .05 * rnd(t), who = readers.get(t);
+      id = DB.books.push({ t, a: b.author || '', p: b.publisher || '', h, w: h * clamp(cov ? cov.naturalWidth / cov.naturalHeight : .69, .55, .95),
+        k: clamp(sp ? h * sp.naturalWidth / sp.naturalHeight * 1.4 : x.pages ? .016 + x.pages * .00006 : .028 + .014 * rnd(t, 't'), .026, .085),
+        c: /^#[0-9a-f]{6}$/i.test(b.spineColor) ? b.spineColor : ['#d9d4c7', '#c8d3cf', '#d8c6b8', '#c5c9d6'][rnd(t, 'c') * 4 | 0], v: 1, r: who.slice(0, 14), n: who.length,
+        g: (/yes24\.com\/goods\/(\d+)/.exec(b.coverUrl) || [])[1], b: blurbs[t]?.ko, d: x.publishDate?.slice(0, 4), q: x.pages }) - 1;
+    }
+    Object.assign(DB.books[id], { cu: b.coverUrl, su: b.spineUrl });
+    if (said[t]?.comment) notes[id] = { k: said[t].comment, u: said[t].source || '' };
+    return id;
+  });
+  const B = id => DB.books[id], weight = id => (notes[id] ? 6 : 0) + Math.min(B(id).n, 12), INNER = 1.46, ROOM = INNER * .95, GAP = .0015;
+  ids.sort((a, b) => weight(b) - weight(a) || B(a).t.localeCompare(B(b).t, 'ko'));
+  const wide = id => B(id).w + .02, sum = l => l.reduce((n, id) => n + B(id).k + GAP, 0);
+  const pages = Math.max(1, Math.ceil(sum(ids) / (3 * (ROOM - .56)))), rows = Array.from({ length: pages * 3 }, (_, i) => ids.filter((_, k) => k % (pages * 3) === i));
+  const out = rows.map((row, ri) => {                  // tools/build_bookstore.py 와 같은 꽂는 법
+    const faces = []; let used = sum(row);
+    for (const id of row) { const more = wide(id) - B(id).k - GAP; if (faces.length < 4 && used + more <= ROOM) { faces.push(id); used += more; } }
+    const rest = row.filter(id => !faces.includes(id)).sort((a, b) => rnd(B(a).t, full) - rnd(B(b).t, full)), order = [];
+    const step = rest.length / Math.max(1, faces.length), off = .25 + .5 * rnd(full, String(ri)), cut = faces.map((_, i) => Math.min(rest.length, Math.round(step * (i + off))));
+    for (let i = 0; i <= rest.length; i++) { faces.forEach((f, k) => cut[k] === i && order.push(f)); if (i < rest.length) order.push(rest[i]); }
+    let x = -used / 2;
+    return { sheet: { id: 'live' + liveNo++, live: 1, n: Math.max(1, order.length) }, b: order.map(id => { const f = faces.includes(id), w = f ? wide(id) : B(id).k + GAP, at = x + w / 2; x += w; return [id, at, f ? 1 : 0]; }) };
+  });
+  const m = /^(.+?)\((.+)\)$/.exec(full);
+  return { name: m ? m[1] : full, group: m ? m[2].replace(/\)\(/g, ', ') : '', full, count: ids.length, notes, pages: Array.from({ length: pages }, (_, p) => out.filter((_, i) => i % pages === p)) };
+}
+let bringing = 0;
+async function bringStar(full, title) {                // 지금 선 자리의 책장을 그 사람 것으로 바꾼다
+  closeGuide();
+  let i = DB.shelves.findIndex(s => s.full === full);
+  if (i < 0) {
+    const job = ++bringing, spot = at >= 1 && at <= bays.length ? at : 1;
+    if (at !== spot) go(spot);
+    $('where').textContent = '책장을 채우는 중이에요';
+    let s; try { s = await starShelf(full); } catch (e) { console.error(e); if (job === bringing) { label(); $('where').textContent = '책장을 불러오지 못했어요'; } return; }
+    if (job !== bringing) return;
+    i = spot - 1; const bay = bays[i];
+    bay.s.pages.flat().forEach(r => { const m = r.sheet.live && rowMat.get(r.sheet.id); if (m) { m.map?.dispose(); m.dispose(); rowMat.delete(r.sheet.id); } });
+    drop(); DB.shelves[i] = bay.s = s; bay.page = 0; stops[spot] = s.name + '의 책장';
+    index(); fillBay(bay); signs.forEach(f => f()); touch();
+  }
+  const u = new URL(location); u.searchParams.set('star', full); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
+  const e = title && every.find(x => x.stop === i + 1 && DB.books[x.id].t === title);
+  if (e) fetchBook(e); else if (at !== i + 1) go(i + 1); else { bays[i].books.forEach(dress); label(); }
+}
+
 /* ── 걷기 ── */
 let at = 0, fly = null, dragX = 0, look = { x: 0, y: 0, tx: 0, ty: 0 };
 const now = { p: new T.Vector3(), t: new T.Vector3() };
@@ -550,7 +649,7 @@ function label() {
   const pages = win ? 1 : bay ? bay.s.pages.length : DB.table.length, page = bay ? bay.page : stack.page;
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
-  $('swap').hidden = pages < 2;
+  $('swap').hidden = pages < 2; $('guest').hidden = !bay;
   $('swap').textContent = `${at ? '책 바꿔 꽂기' : '다른 책 보기'} ${page + 1}/${pages}`;
   const here = win ? [] : bay ? bay.books : stack.books;
   $('list').innerHTML = here.map((o, i) => `<li><button type="button" data-i="${i}">${esc(o.userData.b.t)}, ${esc(o.userData.b.a)}</button></li>`).join('');
@@ -624,8 +723,7 @@ function openBook(o) {
     ${note ? `<h3>${esc(withJosa(bay.name))} 이 책</h3><p class="tx">${esc(note.k)}</p>${/^https?:/.test(note.u) ? `<a class="src" href="${esc(note.u)}" target="_blank" rel="noopener">출처 보기</a>` : ''}` : ''}
     <h3>${b.n > 1 ? `이 책을 읽은 최애 ${b.n}명` : '이 책을 읽은 최애'}</h3>
     <div class="who">${bay ? `<span>${esc(bay.full)}</span>` : ''}${others.map(r => {
-      const i = DB.shelves.findIndex(s => s.full === r);
-      return i < 0 ? `<span>${esc(r)}</span>` : `<button type="button" data-star="${i}">${esc(r)}의 책장으로</button>`;
+      return `<button type="button" data-star="${esc(r)}">${esc(r)}</button>`;
     }).join('')}${more > 0 ? `<span>외 ${more}명</span>` : ''}</div>`;
   $('sheet').firstElementChild.scrollTop = 0;
   $('borrow').setAttribute('aria-expanded', false);
@@ -704,6 +802,7 @@ async function showLibraries(b) {
 let panel = '';
 const every = [];                                      // 찾기용: 책 → 있는 곳
 function index() {
+  every.length = 0;
   DB.table.forEach((p, page) => p.b.forEach(id => every.push({ id, stop: 0, page })));
   DB.shelves.forEach((s, i) => s.pages.forEach((p, page) => p.forEach(r => r.b.forEach(([id]) => every.push({ id, stop: i + 1, page })))));
 }
@@ -711,17 +810,27 @@ function rows(found) {
   return found.map(e => `<li><button type="button" data-e="${every.indexOf(e)}">${esc(DB.books[e.id].t)}<small>${esc(e.stop ? DB.shelves[e.stop - 1].name + '의 책장' : '매대')}</small></button></li>`).join('');
 }
 const stopList = () => stops.map((s, i) => `<li><button type="button" data-go="${i}"${i === at ? ' aria-current="true"' : ''}>${esc(s)}<small>${i === WINDOW ? sceneName() : i ? DB.shelves[i - 1].count + '권' : '18권'}</small></button></li>`).join('');
+const plain = t => t.replace(/\s/g, '').toLowerCase();
+async function findStars(q) {
+  const { celebs } = await people();
+  return Object.keys(celebs).filter(n => plain(n + '|' + (celebs[n].aka || []).join('|')).includes(q)).sort((a, b) => !plain(a).startsWith(q) - !plain(b).startsWith(q) || celebs[b].books.length - celebs[a].books.length).slice(0, 12)
+    .map(n => `<li><button type="button" data-who="${esc(n)}">${esc(n)}의 책장<small>${celebs[n].books.length}권</small></button></li>`).join('');
+}
 function guide(which) {
   if (panel === which) return closeGuide();
   panel = which; drop();
   $('guide').hidden = false;
   $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks');
   if (which === 'map') {
-    $('guide').innerHTML = `<h2>매장 안내</h2><input id="find" type="search" placeholder="책 제목, 작가 찾기" aria-label="책 제목, 작가 찾기" autocomplete="off"><ul>${stopList()}</ul>`;
-    $('find').oninput = e => {
-      const q = e.target.value.replace(/\s/g, '').toLowerCase();
-      const hit = every.filter(x => { const b = DB.books[x.id]; return (b.t + '|' + b.a).replace(/\s/g, '').toLowerCase().includes(q); }).slice(0, 30);
-      $('guide').querySelector('ul').innerHTML = !q ? stopList() : rows(hit) || '<li><p class="none">이 매장에는 아직 없는 책이에요.</p></li>';
+    $('guide').innerHTML = `<h2>매장 안내</h2><input id="find" type="search" placeholder="최애 이름, 책 제목, 작가 찾기" aria-label="최애 이름, 책 제목, 작가 찾기" autocomplete="off"><p class="hint">이름을 찾으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.</p><ul>${stopList()}</ul>`;
+    people().catch(() => {});
+    $('find').oninput = async e => {
+      const q = plain(e.target.value), ul = $('guide').querySelector('ul');
+      $('guide').querySelector('.hint').hidden = !!q;
+      if (!q) { ul.innerHTML = stopList(); return; }
+      const hit = rows(every.filter(x => { const b = DB.books[x.id]; return plain(b.t + '|' + b.a).includes(q); }).slice(0, 30));
+      const who = await findStars(q).catch(() => '');
+      if ($('find') === e.target && plain(e.target.value) === q) ul.innerHTML = who + hit || '<li><p class="none">찾는 최애나 책이 아직 없어요.</p></li>';
     };
   } else {
     const list = [...marks].map(t => every.find(e => DB.books[e.id].t === t)).filter(Boolean);
@@ -895,15 +1004,17 @@ function gestures() {
     const t = opened.o.userData.b.t; marks.has(t) ? marks.delete(t) : marks.add(t);
     store.set('favorbook-store-marks', [...marks]); paintMark();
   };
+  $('guest').onclick = e => { e.stopPropagation(); if (panel !== 'map') guide('map'); $('find').focus(); };
   $('guide').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
+    if (b.dataset.who) bringStar(b.dataset.who);
   };
   $('sheet').addEventListener('click', e => {
     const b = e.target.closest('[data-star]'); if (!b) return;
-    const id = opened.o.userData.id, stop = +b.dataset.star + 1;
-    closeBook(); fetchWhenFree(every.find(x => x.id === id && x.stop === stop));
+    const t = opened.o.userData.b.t, who = b.dataset.star;
+    closeBook(); whenFree(() => bringStar(who, t));
   });
   const list = $('list');
   list.onclick = e => { const b = e.target.closest('button'); if (b) openBook((at ? bays[at - 1] : stack).books[+b.dataset.i]); };
@@ -915,7 +1026,7 @@ function gestures() {
   list.addEventListener('focusout', drop);
   addEventListener('resize', size);
 }
-function fetchWhenFree(e) { const w = () => opened ? requestAnimationFrame(w) : fetchBook(e); w(); }
+function whenFree(f) { const w = () => opened ? requestAnimationFrame(w) : f(); w(); }
 
 /* ── 문 열기 ── */
 async function start() {
@@ -933,6 +1044,8 @@ async function start() {
   liveWeather();
   requestAnimationFrame(frame);
   $('load').classList.add('off');
+  const star = new URLSearchParams(location.search).get('star');
+  if (star) people().then(d => d.celebs[star] && bringStar(star)).catch(() => {});
   if (!still) { now.p.add(new T.Vector3(.5, .5, 1.6)); const v = view(0); fly = { p: now.p.clone(), t: now.t.clone(), v, k: 0, s: 1.8 }; }
 }
 start().catch(e => {

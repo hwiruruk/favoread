@@ -251,12 +251,13 @@
 
     /* 모바일 sticky 탭이 anchor jump 시 가리지 않도록 scroll-margin-top */
     @media (max-width: 767px) {
-      #hero, #about, #search, #match, #featured, #pinned, #grid, #seo-top-readers, #common-books, #all-celebs, #join {
+      #hero, #about, #search, #featured, #pinned, #grid, #seo-top-readers, #common-books, #all-celebs, #join {
         scroll-margin-top: 60px;
       }
     }
   </style>
   <link rel="stylesheet" href="/assets/v2/home.css">
+  <link rel="stylesheet" href="/assets/v2/showcase.css">
   <link rel="stylesheet" href="/assets/v2/tailwind.css">
 </head>
 
@@ -264,6 +265,7 @@
 
 <header class="bar">
   <nav aria-label="주요 메뉴">
+    <a class="new" href="/bookstore/">책방<sup>베타</sup></a>
     <a href="/recommend/idol.html">아이돌</a>
     <a href="/recommend/actor.html">배우</a>
     <a href="/author/">작가</a>
@@ -328,9 +330,9 @@
 <!-- Scroll-spy 사이드 탭 (데스크탑) -->
 <nav id="side-tabs" class="hidden md:flex fixed left-4 lg:left-6 top-1/2 -translate-y-1/2 z-30 flex-col gap-2 pointer-events-auto">
   <a href="#hero" data-spy="hero" class="spy-tab active">홈</a>
+  <a href="#showcase" data-spy="showcase" class="spy-tab spy-tab-match">책방</a>
   <a href="#about" data-spy="about" class="spy-tab">소개</a>
   <a href="#search" data-spy="search" class="spy-tab">검색</a>
-  <a href="#match" data-spy="match" class="spy-tab spy-tab-match">취향</a>
   <a href="#featured" data-spy="featured" class="spy-tab spy-tab-featured">핫</a>
   <a href="#pinned" data-spy="pinned" class="spy-tab spy-tab-pinned hidden">최근</a>
   <a href="#grid" data-spy="grid" class="spy-tab">셀럽</a>
@@ -344,9 +346,9 @@
 <nav id="top-tabs" class="md:hidden sticky top-0 z-30 bg-paper border-b-2 border-ink">
   <div class="flex overflow-x-auto gap-2 px-3 py-2 scrollbar-hide">
     <a href="#hero" data-spy="hero" class="spy-tab active">홈</a>
+    <a href="#showcase" data-spy="showcase" class="spy-tab spy-tab-match">책방</a>
     <a href="#about" data-spy="about" class="spy-tab">소개</a>
     <a href="#search" data-spy="search" class="spy-tab">검색</a>
-    <a href="#match" data-spy="match" class="spy-tab spy-tab-match">취향</a>
     <a href="#featured" data-spy="featured" class="spy-tab spy-tab-featured">핫</a>
     <a href="#pinned" data-spy="pinned" class="spy-tab spy-tab-pinned hidden">최근</a>
     <a href="#grid" data-spy="grid" class="spy-tab">셀럽</a>
@@ -357,18 +359,59 @@
   </div>
 </nav>
 
-<main id="app-root" class="max-w-5xl mx-auto px-4 sm:px-6 pt-12 md:pt-24 flex flex-col gap-12 md:gap-16">
+<main id="app-root" class="has-showcase max-w-5xl mx-auto px-4 sm:px-6 pt-12 md:pt-24 flex flex-col gap-12 md:gap-16">
 
   <header id="hero" class="hero-home flex flex-col items-center opacity-0 animate-fade-in">
     <p class="eyebrow">Archive of their reads</p>
     <h1>최애의 독서</h1>
     <p class="tagline">당신이 좋아하는, 그들이 읽은 책</p>
-    <p class="text-muted text-sm sm:text-base mt-5 text-center max-w-xl mx-auto px-4 word-break-keep"><a href="/recommend/idol.html" class="underline hover:text-ink">아이돌 읽은 책</a> · 셀럽 인생책을 한곳에서 만나보세요</p>
     <div id="status-indicator" class="count flex items-center gap-2">
       <span id="status-dot" class="w-2 h-2 rounded-full bg-ink animate-pulse"></span>
       <span id="status-text">Loading...</span>
     </div>
   </header>
+
+  <!-- showcase:start (첫 화면 슬라이드: 최애의 책방 · 독서 취향 매칭. 한국어 메인에만 둔다. 모양은 assets/v2/showcase.css) -->
+  <section id="showcase" class="opacity-0 animate-fade-in" data-season="winter" aria-label="최애의 책방과 독서 취향 매칭">
+    <div class="lane" tabindex="0">
+      <div class="slide">
+        <a class="shop" href="/bookstore/" onclick="window.gtag &amp;&amp; gtag('event','bookstore_banner_click')" aria-label="최애의 책방 베타, 스타들의 책장을 걸어 다니며 구경하기">
+          <span class="sign"><u></u>최애의 책방<em>베타</em></span>
+          <span class="awn"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span>
+          <span class="front"><span class="win"><s></s><s></s><span class="row"><i class="cv" style="--n:0"></i><i class="cv" style="--n:1"></i><i class="cv" style="--n:2"></i><i class="cv" style="--n:3"></i><i class="cv" style="--n:4"></i><i class="cv" style="--n:5"></i><i class="cv" style="--n:6"></i></span><span class="row"><i class="cv" style="--n:7"></i><i class="cv" style="--n:8"></i><i class="cv" style="--n:9"></i><i class="cv" style="--n:10"></i><i class="cv" style="--n:11"></i><i class="cv" style="--n:12"></i><i class="cv" style="--n:13"></i></span></span>
+            <span class="door"><span class="pane"><q>영업 중</q></span><small></small></span></span>
+          <span class="base"><span>스타들의 책장을 걸어 다니며 구경해 보세요</span><strong>책방 들어가기 →</strong></span>
+          <svg class="pal pal-winter" viewBox="0 0 90 130" aria-hidden="true"><g fill="#fff" stroke="#111" stroke-width="2"><circle cx="45" cy="98" r="29"/><circle cx="45" cy="56" r="20"/></g><path d="M27 38h36M33 38V18h24v20z" fill="#333" stroke="#111" stroke-width="2"/><path d="M27 68q18 9 36 0v8q-18 9-36 0z" fill="#fde047" stroke="#111" stroke-width="2"/><path d="M45 57l15 4-15 3z" fill="#f08a3c"/><circle cx="38" cy="51" r="2.4"/><circle cx="52" cy="51" r="2.4"/><circle cx="45" cy="92" r="2.4"/><circle cx="45" cy="103" r="2.4"/><path d="M17 84L2 68M73 84l15-16" stroke="#111" stroke-width="2"/></svg><svg class="pal pal-spring" viewBox="0 0 90 130" aria-hidden="true"><path d="M45 92V40M45 74q-16-2-20-18M45 66q16-2 20-18" fill="none" stroke="#3f6b45" stroke-width="3"/><circle cx="45" cy="26" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="53" cy="34" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="45" cy="42" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="37" cy="34" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="45" cy="34" r="5" fill="#fde047" stroke="#111" stroke-width="1.5"/><circle cx="23" cy="44" r="7" fill="#fff" stroke="#111" stroke-width="1.5"/><circle cx="31" cy="52" r="7" fill="#fff" stroke="#111" stroke-width="1.5"/><circle cx="23" cy="60" r="7" fill="#fff" stroke="#111" stroke-width="1.5"/><circle cx="15" cy="52" r="7" fill="#fff" stroke="#111" stroke-width="1.5"/><circle cx="23" cy="52" r="5" fill="#fde047" stroke="#111" stroke-width="1.5"/><circle cx="67" cy="36" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="75" cy="44" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="67" cy="52" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="59" cy="44" r="7" fill="#f9c6d3" stroke="#111" stroke-width="1.5"/><circle cx="67" cy="44" r="5" fill="#fde047" stroke="#111" stroke-width="1.5"/><path d="M24 92h42l-6 37H30z" fill="#fde047" stroke="#111" stroke-width="2"/></svg><svg class="pal pal-summer" viewBox="0 0 90 130" aria-hidden="true"><path d="M45 92q14-18 0-40q-14 22 0 40z" transform="rotate(-62 45 92)" fill="#7fae7a" stroke="#111" stroke-width="1.8"/><path d="M45 92q14-18 0-40q-14 22 0 40z" transform="rotate(62 45 92)" fill="#7fae7a" stroke="#111" stroke-width="1.8"/><path d="M45 92q14-18 0-40q-14 22 0 40z" transform="rotate(-32 45 92)" fill="#8fc08a" stroke="#111" stroke-width="1.8"/><path d="M45 92q14-18 0-40q-14 22 0 40z" transform="rotate(32 45 92)" fill="#8fc08a" stroke="#111" stroke-width="1.8"/><path d="M45 92q14-18 0-40q-14 22 0 40z" transform="rotate(0 45 92)" fill="#a5d19e" stroke="#111" stroke-width="1.8"/><path d="M24 92h42l-6 37H30z" fill="#fde047" stroke="#111" stroke-width="2"/></svg><svg class="pal pal-autumn" viewBox="0 0 90 130" aria-hidden="true"><ellipse cx="45" cy="106" rx="34" ry="23" fill="#f0a04b" stroke="#111" stroke-width="2"/><path d="M45 84q-16 22 0 44M45 84q16 22 0 44M45 84v45" fill="none" stroke="#111" stroke-width="1.5"/><path d="M45 85q-2-12 8-18" fill="none" stroke="#3f6b45" stroke-width="5"/></svg>
+          <span class="sky" aria-hidden="true"></span>
+        </a>
+      </div>
+      <div class="slide">
+        <a id="match" href="/match/" onclick="window.gtag &amp;&amp; gtag('event','match_banner_click')">
+          <h2>나랑 독서취향이 비슷한<br>연예인은 누구?</h2>
+          <p>표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.</p>
+          <span class="duel" aria-hidden="true"><img src="https://image.yes24.com/goods/92901787/L" alt="" loading="lazy" referrerpolicy="no-referrer"><strong>VS</strong><img src="https://image.yes24.com/goods/8759796/L" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+          <span class="go"><strong>독서 취향 매칭 시작 →</strong><small>약 1분 · 로그인 없음</small></span>
+        </a>
+      </div>
+    </div>
+    <div class="dots"><button type="button" aria-label="첫 번째, 최애의 책방" aria-current="true"></button><button type="button" aria-label="두 번째, 독서 취향 매칭" aria-current="false"></button></div>
+    <script>
+    (function () {
+      var box = document.getElementById('showcase'), lane = box.querySelector('.lane'), dots = [].slice.call(box.querySelectorAll('.dots button'));
+      var month = +new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', month: 'numeric' }).format();
+      box.dataset.season = ['winter', 'spring', 'summer', 'autumn'][Math.floor(month % 12 / 3)];
+      for (var h = '', i = 0; i < 26; i++) h += '<i style="left:' + i * 37 % 100 + '%;--s:' + (3 + i % 4 * 1.5) + 'px;--t:' + (7 + i % 5 * 1.6) + 's;--d:-' + i * 1.7 % 12 + 's"></i>';
+      box.querySelector('.sky').innerHTML = h;
+      var calm = matchMedia('(prefers-reduced-motion: reduce)');
+      dots.forEach(function (d, n) { d.onclick = function () { lane.scrollTo({ left: n * lane.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' }); }; });
+      lane.addEventListener('scroll', function () {
+        var at = Math.round(lane.scrollLeft / lane.clientWidth);
+        dots.forEach(function (d, n) { d.setAttribute('aria-current', String(n === at)); });
+      }, { passive: true });
+    })();
+    </script>
+  </section>
+  <!-- showcase:end -->
 
   <section id="about" class="opacity-0 animate-fade-in-delayed text-center max-w-2xl mx-auto border-4 border-ink p-6 md:p-8 bg-white shadow-neo w-full">
     <h2 class="text-xl md:text-2xl font-black mb-4 bg-neo-pink inline-block px-3 py-1 border-2 border-ink shadow-neo-sm">최애의 독서란?</h2>
@@ -422,28 +465,6 @@
       <button id="btn-clear-search" class="font-sans font-bold text-[10px] sm:text-xs tracking-widest uppercase border-2 border-ink bg-white hover:bg-neo-pink shadow-neo-sm px-4 py-1.5 hover:-translate-y-0.5 transition-all">✕ 전체 보기</button>
     </div>
   </section>
-
-  <!-- match-cta:start (독서 취향 매칭 입구 · 한국어 메인에만 둔다) -->
-  <section id="match" class="max-w-xl mx-auto w-full">
-    <a href="match/" onclick="window.gtag &amp;&amp; gtag('event','match_banner_click')"
-       class="block relative border-4 border-ink bg-neo-pink shadow-neo p-4 sm:p-5 no-underline text-ink hover:shadow-neo-lg hover:-translate-y-0.5 transition-all">
-      <span class="absolute -top-3 right-3 bg-ink text-neo-yellow font-sans font-black text-[10px] tracking-widest px-2 py-0.5">NEW</span>
-      <h2 class="text-xl sm:text-2xl font-black leading-snug word-break-keep">나랑 독서취향이 비슷한<br>연예인은 누구?</h2>
-      <p class="text-xs sm:text-sm font-bold text-ink/80 mt-1 word-break-keep">표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.</p>
-      <div class="flex items-center justify-center gap-3 my-4" aria-hidden="true">
-        <img src="https://image.yes24.com/goods/92901787/L" alt="어린왕자" loading="lazy" referrerpolicy="no-referrer"
-             class="w-24 sm:w-28 aspect-[2/3] object-cover border-2 border-ink shadow-neo-sm text-[11px] font-black text-center" style="background:#bfdbfe">
-        <span class="bg-ink text-neo-yellow font-sans font-black text-xs px-2 py-1">VS</span>
-        <img src="https://image.yes24.com/goods/8759796/L" alt="모순" loading="lazy" referrerpolicy="no-referrer"
-             class="w-24 sm:w-28 aspect-[2/3] object-cover border-2 border-ink shadow-neo-sm text-[11px] font-black text-center" style="background:#fecaca">
-      </div>
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <span class="font-sans font-black text-xs sm:text-sm bg-ink text-neo-yellow border-2 border-ink px-4 py-2">독서 취향 매칭 시작 →</span>
-        <span class="text-[11px] sm:text-xs font-bold text-ink/70">약 1분 · 로그인 없음</span>
-      </div>
-    </a>
-  </section>
-  <!-- match-cta:end -->
 
   <!-- featured:start (data/featured.json → generate.py가 정적 주입, JS가 사진 카드로 교체) -->
   <section id="featured" class="w-full">
@@ -2383,7 +2404,7 @@
      검색창과 결과 사이에 '요즘 핫한 사람'이 끼어 있어서
      이름을 쳐도 결과를 보려면 한참 스크롤해야 했다. 검색 중에는 그 사이 칸과
      아래쪽 둘러보기 칸을 접어 결과가 검색창 바로 밑에 오게 한다. */
-  const SEARCH_HIDDEN = ['match', 'featured', 'pinned', 'grid-head', 'join',
+  const SEARCH_HIDDEN = ['featured', 'pinned', 'grid-head', 'join',
                          'seo-top-readers', 'groups', 'common-books', 'all-celebs'];
 
   function setSearchMode(on, { bookCount = 0, celebCount = 0, hideGrid = false } = {}) {
@@ -3302,7 +3323,7 @@
 <script>
 // Scroll-spy: 현재 보이는 섹션의 탭에 .active 부여
 (function() {
-  const ids = ['hero', 'about', 'search', 'match', 'featured', 'pinned', 'grid', 'seo-top-readers', 'common-books', 'all-celebs', 'join'];
+  const ids = ['hero', 'showcase', 'about', 'search', 'featured', 'pinned', 'grid', 'seo-top-readers', 'common-books', 'all-celebs', 'join'];
   const sections = ids.map(id => document.getElementById(id)).filter(Boolean);
   const tabs = document.querySelectorAll('.spy-tab');
   if (!sections.length || !tabs.length) return;

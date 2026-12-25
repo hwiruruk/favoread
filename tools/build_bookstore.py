@@ -170,4 +170,21 @@ def main():
           '· 표지 없음', [b['t'] for b in books.values() if not b['v']])
 
 
-main()
+def storefront():
+    """홈 화면 쇼윈도에 놓을 표지 14장(매대의 책)을 한 줄 그림으로 만든다."""
+    d = load('bookstore/books.json')
+    spots = [(t['sheet'], j) for t in d['table'] for j in range(len(t['b']))]
+    order = [0, 4, 2, 7, 1, 10, 5, 12, 3, 13, 8, 16, 6, 9]
+    w, h, (cw, ch) = 138, 200, COVER_PX
+    out = Image.new('RGB', (w * len(order), h))
+    for k, i in enumerate(order):
+        sheet, j = spots[i]
+        x, y = j % sheet['cols'] * cw, j // sheet['cols'] * ch
+        im = Image.open(os.path.join(OUT, 'img', f"c{sheet['id']:02d}.webp")).crop((x, y, x + cw, y + ch))
+        out.paste(im.resize((w, h), Image.LANCZOS), (k * w, 0))
+    out.save(os.path.join(OUT, 'storefront.webp'), quality=78, method=6)
+
+
+if __name__ == '__main__':
+    main()
+    storefront()
