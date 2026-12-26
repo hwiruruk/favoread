@@ -131,6 +131,7 @@ function glow(parent, x, y, z, size) {
   const o = new T.Sprite(halo); o.position.set(x, y, z); o.scale.setScalar(size);
   o.raycast = () => {}; parent.add(o); glows.push(o);
 }
+const bench = new T.Group();
 function buildRoom() {
   slab(shop, mat.floor, R - L, .1, F - B, (L + R) / 2, -.05, (F + B) / 2, { cast: false });
   slab(shop, mat.wall, R - L, H, .1, (L + R) / 2, H / 2, B - .05, { cast: false });
@@ -165,9 +166,10 @@ function buildRoom() {
     glow(shop, x, 2.5, 3.75, 1.5);
   }
   // 창가 긴 의자와 노란 방석
-  slab(shop, mat.wood, .5, .06, 1.7, L + .5, .43, 1.5);
-  for (const z of [.8, 2.2]) slab(shop, mat.wood, .42, .4, .06, L + .5, .2, z);
-  slab(shop, mat.yellow, .42, .06, .44, L + .5, .49, 1.15);
+  shop.add(bench);
+  slab(bench, mat.wood, .5, .06, 1.7, L + .5, .43, 1.5);
+  for (const z of [.8, 2.2]) slab(bench, mat.wood, .42, .4, .06, L + .5, .2, z);
+  slab(bench, mat.yellow, .42, .06, .44, L + .5, .49, 1.15);
 }
 const tableAt = new T.Vector3(-.1, .78, 3.85);
 const table = new T.Group();
@@ -196,7 +198,8 @@ const scenery = {};
 function setScenery() {
   const season = picked.season ?? monthSeason();
   scenery.season = season;
-  scenery.weather = picked.weather ?? live ?? (season === 'winter' ? 'snow' : 'clear');
+  const sky = picked.weather ?? live ?? (season === 'winter' ? 'snow' : 'clear');
+  scenery.weather = sky === 'snow' && season !== 'winter' ? 'cloud' : sky;     // 눈은 겨울에만 내린다
   if (stops.length) { paint(); paintSky(); }
 }
 const sceneName = () => `${SEASON[scenery.season]} · ${WEATHER[scenery.weather]}`;
@@ -211,7 +214,7 @@ async function liveWeather() {                         // 못 받아 오면 계�
 function paintSky() {
   const own = Object.keys(picked).length, chip = (k, v, t, on) => `<button type="button" data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
   $('sky').innerHTML = `<div>${chip('now', 1, tr('지금', 'Now'), !own)}${Object.entries(SEASON).map(([k, t]) => chip('season', k, t, scenery.season === k)).join('')}</div>
-    <div>${Object.entries(WEATHER).map(([k, t]) => chip('weather', k, t, scenery.weather === k)).join('')}</div>
+    <div>${Object.entries(WEATHER).filter(([k]) => k !== 'snow' || scenery.season === 'winter').map(([k, t]) => chip('weather', k, t, scenery.weather === k)).join('')}</div>
     <p>${own ? tr('골라 본 풍경', 'The view you picked') : live ? tr('서울의 지금 날씨', 'Seoul weather right now') : tr('계절에 맞춘 풍경', 'A view for the season')}</p>`;
 }
 const outside = new T.Group();
@@ -669,7 +672,7 @@ function label() {
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
   if (bay) linkPage($('page'), bay.s.full); else { $('page').removeAttribute('href'); delete $('page').dataset.full; }
-  $('swap').hidden = pages < 2; $('guest').hidden = !bay; showStamps();
+  $('swap').hidden = pages < 2; $('guest').hidden = $('shot').hidden = !bay; showStamps();
   $('swap').textContent = `${at ? tr('책 바꿔 꽂기', 'More books') : tr('다른 책 보기', 'More books')} ${page + 1}/${pages}`;
   const here = win ? [] : bay ? bay.books : stack.books;
   $('list').innerHTML = here.map((o, i) => `<li><button type="button" data-i="${i}">${esc(tt(o.userData.b))}, ${esc(au(o.userData.b))}</button></li>`).join('');
@@ -986,6 +989,7 @@ const INFO = tr([
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
   ['도서관에서 찾기', '책을 펼치고 누르면 우리 동네 어느 도서관에 그 책이 있는지 나와요. 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다.'],
   ['방명록', '책장 앞에서 도장으로 마음을 남겨요. 이름은 남지 않고, 다시 누르면 지워져요.', 1],
+  ['책장 캡처', '책장 앞에서 카메라 단추를 누르면 지금 꽂힌 모습 그대로 그림으로 저장할 수 있어요.'],
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
 ], [
@@ -993,6 +997,7 @@ const INFO = tr([
   ['Reading list', 'Tap the shelf name to open that star’s page on My Bias Book.'],
   ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
   ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
+  ['Shelf photo', 'Tap the camera button at any shelf to save it as an image, just as it looks now.'],
   ['Bookmarks', 'Keep the books you like. They are saved only in this browser.'],
   ['Window seat', 'The view follows the season and weather in Seoul, or pick your own.'],
   ['Library search <em>Coming soon</em>', 'We plan to show which libraries in Korea have each book.'],
@@ -1036,7 +1041,8 @@ function guide(which) {
   if (panel === which) return closeGuide();
   closeGuide(); panel = which; drop();
   $('guide').hidden = false;
-  $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks'); $('stamps').setAttribute('aria-expanded', which === 'book');
+  $('map').setAttribute('aria-expanded', which === 'map'); $('marks').setAttribute('aria-expanded', which === 'marks'); $('stamps').setAttribute('aria-expanded', which === 'book'); $('shot').setAttribute('aria-expanded', which === 'shot');
+  if (which === 'shot') return showShot();
   if (which === 'book') return guestbook();
   if (which === 'map') {
     $('guide').innerHTML = `<h2>${tr('매장 안내', 'Store guide')}</h2><p class="hint">${tr(`위 검색창에 이름을 적으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Type a name in the search box to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
@@ -1052,7 +1058,7 @@ function openFind() { closeGuide(); document.querySelector('header').classList.a
 function closeFind() { $('find').value = ''; $('find').blur(); if (panel === 'find') closeGuide(); document.querySelector('header').classList.remove('finding'); }
 function closeGuide() {
   panel = ''; const g = $('guide'); g.hidden = true; g.classList.remove('found'); g.removeAttribute('style'); $('find').setAttribute('aria-expanded', false);
-  $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false); $('stamps').setAttribute('aria-expanded', false);
+  $('map').setAttribute('aria-expanded', false); $('marks').setAttribute('aria-expanded', false); $('stamps').setAttribute('aria-expanded', false); $('shot').setAttribute('aria-expanded', false);
 }
 function fetchBook(e) {                                // 그 책장까지 걸어가서 꺼낸다
   closeGuide(); go(e.stop);
@@ -1139,6 +1145,51 @@ function frame(ms) {
   }
   if (opened || !hand.idle) hand.render(palm, camera);
   hand.idle = !opened;
+}
+
+/* ── 책장 캡처 ──
+   지금 선 책장을 정면에서 다시 그려 세로 그림(2160×2700)으로 만든다. 화면 크기나 단추, 앞에 놓인 매대나 의자와는 상관없다. */
+let shot = null;                                       // { url, file } 마지막으로 찍은 그림
+async function takeShot(bay) {
+  await Promise.race([Promise.all([...bay.books.map(dress), ...bay.s.pages[bay.page].map(r => rowMat.get(r.sheet.id)?.ready)]), new Promise(ok => setTimeout(ok, 8000))]);
+  const w = 2160, h = 2540, foot = 160, c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = w; c.height = h + foot;
+  const cam = new T.PerspectiveCamera(40, w / h, .05, 40), up = new T.Vector3();
+  bay.g.localToWorld(cam.position.set(0, 1.5, 3.75)); cam.lookAt(bay.g.localToWorld(up.set(0, 1.42, 0)));
+  try {                                                // 그리고 되돌리는 일을 한 번에 끝내 화면은 깜박이지 않는다
+    table.visible = bench.visible = false;
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.render(scene, cam);
+    g.drawImage(renderer.domElement, 0, 0, w, h);
+  } finally {
+    table.visible = bench.visible = true;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); dirty = true;
+  }
+  g.fillStyle = night ? '#fff4dc' : '#ffffff'; g.fillRect(0, h, w, foot);
+  g.fillStyle = '#fde047'; g.beginPath(); g.arc(96, h + foot / 2, 20, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#111'; g.stroke();
+  g.fillStyle = '#111'; g.textBaseline = 'middle'; g.font = '700 58px "KoPubWorld Batang",serif'; g.fillText(tr('최애의 책방', 'My Bias Bookstore'), 138, h + foot / 2);
+  g.textAlign = 'right'; g.font = '700 42px "Space Grotesk",sans-serif'; g.fillText('favorbook.co.kr/bookstore', w - 76, h + foot / 2);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92));
+  if (!blob) throw new Error('toBlob');
+  return new File([blob], `${tr('최애의책방', 'bookstore')}_${nm(bay.s.full).replace(/[\\/:*?"<>|\s]+/g, '_')}.jpg`, { type: 'image/jpeg' });
+}
+async function showShot() {
+  const bay = bays[at - 1], s = bay?.s, box = $('guide'); if (!bay) return closeGuide();
+  const head = `<h2>${esc(tr(`${s.name}의 책장 캡처`, `Photo of ${shelfOf(s.name)}`))}</h2>`, mine = () => panel === 'shot' && bays[at - 1] === bay && bay.s === s;
+  box.innerHTML = `${head}<p class="none" role="status">${tr('책장을 찍는 중이에요', 'Taking the photo…')}</p>`;
+  let file; try { file = await takeShot(bay); } catch (e) { console.error(e); if (mine()) box.innerHTML = `${head}<p class="none" role="status">${tr('그림을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'Could not make the image. Please try again.')}</p>`; return; }
+  if (!mine()) return;
+  if (shot) URL.revokeObjectURL(shot.url);
+  shot = { file, url: URL.createObjectURL(file), star: s.full };
+  const share = navigator.canShare?.({ files: [file] });
+  box.innerHTML = `${head}<img class="shot" src="${shot.url}" width="2160" height="2700" alt="${esc(shelfOf(s.name))}">
+    <div class="send"><button type="button" class="pill y" data-shot="save">${tr('그림 저장', 'Save image')}</button>${share ? `<button type="button" class="pill" data-shot="share">${tr('공유', 'Share')}</button>` : ''}</div>
+    <p class="hint">${tr('저장이 안 되면 그림을 길게 눌러 저장해 주세요.', 'If saving does not work, press and hold the image.')}${bay.s.pages.length > 1 ? tr(' 다른 책도 찍으려면 책 바꿔 꽂기를 누른 뒤 다시 찍어 주세요.', ' To capture the other books, tap More books and take another photo.') : ''}</p>`;
+}
+function sendShot(how) {
+  if (!shot) return;
+  track('shelf_capture', { star: shot.star, how });
+  if (how === 'share') return navigator.share({ files: [shot.file] }).catch(() => {});
+  const a = document.createElement('a'); a.href = shot.url; a.download = shot.file.name; document.body.append(a); a.click(); a.remove();
 }
 
 /* ── 손짓 ── */
@@ -1245,7 +1296,7 @@ function gestures() {
   $('page').addEventListener('click', () => { track('reading_list_click', { star: shelfHere()?.full }); keepPlace(); });
   $('buy').addEventListener('click', () => opened && track('yes24_click', { book_title: opened.o.userData.b.t }));
   $('sheet').addEventListener('click', e => { if (e.target.closest('.from a')) keepPlace(); });
-  $('stamps').onclick = () => guide('book');
+  $('stamps').onclick = () => guide('book'); $('shot').onclick = () => guide('shot');
   $('guest').onclick = $('lens').onclick = openFind;
   $('unfind').onclick = () => { closeFind(); $('lens').focus(); };
   $('find').onblur = () => { if (!$('find').value) setTimeout(() => { if (document.activeElement !== $('find') && !$('find').value) document.querySelector('header').classList.remove('finding'); }, 150); };
@@ -1259,6 +1310,7 @@ function gestures() {
     const b = e.target.closest('button'); if (!b) return;
     if (panel === 'find') closeFind();
     if (b.dataset.k) stamp(b.dataset.k);
+    if (b.dataset.shot) sendShot(b.dataset.shot);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
     if (b.dataset.who) { track('bring_shelf', { star: b.dataset.who }); bringStar(b.dataset.who, b.dataset.t); }

@@ -1,0 +1,64 @@
+name: Fetch Library Holdings
+
+# 최애의 책방 '도서관에서 찾기' 자료(bookstore/library/)에 새로 들어온 책을 채운다.
+# 매일 한 번, 아직 찾아보지 않은 책만 국립중앙도서관 KOLIS-NET에서 찾아 main에 바로 올린다. 새 책이 없으면 아무것도 하지 않는다.
+# 키는 필요 없다. 자세한 설명은 tools/build_library.py 맨 위.
+# 손으로 돌릴 때는 Actions → 이 워크플로 → "Run workflow".
+
+on:
+  schedule:
+    - cron: '23 18 * * *'   # 한국 시간 새벽 3시 23분
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '무엇을 찾을까요'
+        type: choice
+        default: 새 책만
+        options:
+          - 새 책만
+          - 새 책과 지난번에 못 찾은 책
+          - 모든 책을 처음부터 다시 (두 시간쯤)
+
+concurrency:
+  group: fetch-library
+  cancel-in-progress: false
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 도서관 찾기
+        env:
+          PYTHONUNBUFFERED: '1'
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            *못\ 찾은*) ARGS="--empty" ;;
+            모든*) ARGS="--all" ;;
+            *) ARGS="" ;;
+          esac
+          python3 tools/build_library.py $ARGS
+
+      - name: 저장
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bookstore/library data/library_keys.json
+          if git diff --cached --quiet; then echo "새로 찾을 책이 없습니다."; exit 0; fi
+          git commit -m "chore: 도서관 목록 갱신 [$(date +%Y-%m-%d)]"
+          for i in 1 2 3 4; do
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 5))
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+          done
+          exit 1
