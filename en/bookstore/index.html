@@ -76,7 +76,11 @@ header>*{pointer-events:auto}
 #stamps{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);gap:10px;font-family:var(--serif);font-size:14px;transition:opacity .3s}
 #stamps span{font:500 13px var(--sans)}
 @media(min-width:1000px){#stamps{left:calc(50% + 204px);bottom:max(28px,env(safe-area-inset-bottom));transform:none}}
-.open #stamps{opacity:0;pointer-events:none}
+.open #stamps,.open #shot{opacity:0;pointer-events:none}
+#shot{position:fixed;z-index:2;right:12px;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 124px);width:48px;height:48px;padding:0;transition:opacity .3s}
+@media(min-width:1000px){#shot{right:40px;bottom:max(24px,env(safe-area-inset-bottom))}}
+.shot{display:block;width:auto;max-width:100%;height:auto;max-height:52vh;margin:0 auto;border:1px solid var(--border)}
+.send{display:flex;gap:8px;margin:12px 0 10px}.send .pill{flex:1}
 #tip{position:fixed;z-index:2;left:0;top:0;pointer-events:none;max-width:260px;background:var(--ink);color:var(--bg);font:700 14px/1.4 var(--serif);padding:7px 13px;border-radius:10px;opacity:0;transition:opacity .12s}
 #tip.on{opacity:1}
 #tip small{display:block;font:500 13px var(--sans);opacity:.75}
@@ -200,6 +204,7 @@ header>*{pointer-events:auto}
   <button class="ar" id="next" type="button" aria-label="Next shelf">→</button>
 </nav>
 <button class="pill" id="stamps" type="button" aria-expanded="false" hidden></button>
+<button class="pill" id="shot" type="button" aria-label="Take a shelf photo" title="Take a shelf photo" aria-expanded="false" hidden><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.5h4l1.6-2.5h5.8l1.6 2.5h4v11.5h-17z"/><circle cx="11" cy="12" r="3.6"/></svg></button>
 <div id="sky" role="group" aria-label="Choose the view outside" hidden></div>
 <div id="tip"></div>
 <section class="sr" aria-label="Books on this shelf"><ul id="list"></ul></section>
