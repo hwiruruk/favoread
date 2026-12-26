@@ -8,24 +8,28 @@
   bookstore/library/0~127.json = {책 제목: [libs 순번]}     파일 번호는 shard(제목)
 
 공식 Open API가 아니라 공개 검색 화면을 읽으므로, 화면이 바뀌면 정규식을 고쳐야 한다.
-서버에 부담을 주지 않게 동시 요청 10개에 매번 쉬고, 받은 결과는 캐시에 남겨 이어서 한다.
+  data/library_keys.json = {KOLIS-NET 도서관 번호: libs 순번}   공공도서관이 아니면 -1
+
+이미 모은 책은 그대로 두고 새로 들어온 책만 찾는다(많이 읽힌 책부터). 매일 .github/workflows/fetch-library.yml 이 돌린다.
+서버에 부담을 주지 않게 동시 요청 10개에 매번 쉬고, 200권마다 저장한다. 조회에 실패한 책은 다음에 다시 찾는다.
 대출 중인지는 이 목록에 없다.
 
-  python3 tools/build_library.py [캐시파일] [--limit=이번에 모을 권수] [--write-only]
+  python3 tools/build_library.py [--limit=이번에 모을 권수] [--empty | --all] [--count]
+    --empty  지난번에 도서관을 못 찾은 책도 다시 찾는다
+    --all    모든 책을 처음부터 다시 찾는다 (두 시간쯤)
+    --count  찾을 책이 몇 권인지만 알려 준다
 """
-import concurrent.futures as cf, datetime, difflib, html, json, os, re, sys, threading, time
+import concurrent.futures as cf, datetime, difflib, html, json, os, re, sys, time
 import urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'bookstore', 'library')
-args = [a for a in sys.argv[1:] if not a.startswith('--')]
-CACHE = args[0] if args else os.path.join(ROOT, 'archive', 'library-cache.json')
+KEYS = os.path.join(ROOT, 'data', 'library_keys.json')
 BASE = 'https://www.nl.go.kr/kolisnet/'
 AREAS = {'서울': '서울', '부산': '부산', '대구': '대구', '인천': '인천', '대전': '대전', '울산': '울산', '세종': '세종', '경기': '경기',
          '강원': '강원', '충북': '충북', '충청북': '충북', '충남': '충남', '충청남': '충남', '전북': '전북', '전라북': '전북', '경북': '경북', '경상북': '경북',
          '경남': '경남', '경상남': '경남', '제주': '제주', '전남광주': '전남', '전남': '전남', '전라남': '전남', '광주': '광주'}
 GWANGJU = {'광산구', '남구', '동구', '북구', '서구'}
-lock = threading.Lock()
 
 
 def get(path, **q):
@@ -176,23 +180,19 @@ def library(key):
     return [title, pick('도서관구분', '도서관종류', '구분', '관종'), pick('주소'), home[1].strip() if home else '', sorted(row)]
 
 
-def save(c):
-    with lock:
-        with open(CACHE + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump(c, f, ensure_ascii=False)
-        os.replace(CACHE + '.tmp', CACHE)
-
-
-def collect(todo, work, into, c, label):
+def collect(todo, work, label):
+    """{이름: 넘길 값} → {이름: 결과}. 실패한 것은 빠진다."""
+    out = {}
     with cf.ThreadPoolExecutor(10) as ex:
         jobs = {ex.submit(work, v): k for k, v in todo.items()}
         for n, j in enumerate(cf.as_completed(jobs), 1):
             try:
-                into[jobs[j]] = j.result()
+                out[jobs[j]] = j.result()
             except Exception as e:
                 print('실패', label, jobs[j], e, flush=True)
             if n % 20 == 0 or n == len(jobs):
-                save(c); print(label, n, '/', len(jobs), flush=True)
+                print(label, n, '/', len(jobs), flush=True)
+    return out
 
 
 def shard(t):
@@ -200,44 +200,88 @@ def shard(t):
     return sum(u[i] + u[i + 1] * 256 for i in range(0, len(u), 2)) % 128       # store.js 의 shard 와 같아야 한다
 
 
-def write(c, books):
-    libs = []
-    for key, (name, kind, addr, home, _) in c['libs'].items():
-        m = re.match(r'(전남광주|[가-힣]{2,3}?)(?:통합특별시|특별자치시|특별자치도|특별시|광역시|도|시)?\s+(\S+)', addr)
-        area = m and AREAS.get(m[1])
-        if kind != '공공' or not area or not name:
+def place(row):
+    """library() 결과 → [이름, 시도, 시군구, 홈페이지]. 공공도서관이 아니면 None"""
+    name, kind, addr, home, _ = row
+    m = re.match(r'(전남광주|[가-힣]{2,3}?)(?:통합특별시|특별자치시|특별자치도|특별시|광역시|도|시)?\s+(\S+)', addr)
+    area = m and AREAS.get(m[1])
+    if kind != '공공' or not area or not name:
+        return None
+    town = '세종' if area == '세종' else m[2]
+    if area == '전남' and town in GWANGJU:
+        area = '광주'
+    return [name, area, town, home]
+
+
+def add_libs(found, libs, keys):
+    """처음 보는 도서관 번호에 순번을 준다. 새 도서관은 뒤에만 붙으므로, 브라우저에 예전 파일이 남아 있어도 이름이 엇갈리지 않는다."""
+    taken = set(keys.values())
+    for key in sorted(found, key=int):
+        lib = place(found[key])
+        if not lib:
+            keys[key] = -1
             continue
-        town = '세종' if area == '세종' else m[2]
-        if area == '전남' and town in GWANGJU:
-            area = '광주'
-        libs.append((area, town, name, home, key))
-    # 순번은 모은 차례 그대로 둔다. 새 도서관은 뒤에만 붙으므로, 브라우저에 예전 파일이 남아 있어도 이름이 엇갈리지 않는다
-    at = {x[4]: i for i, x in enumerate(libs)}
-    files = [{} for _ in range(128)]
-    for t in sorted(c['books']):
-        if t in books:
-            files[shard(t)][t] = sorted(at[k] for k in c['books'][t] if k in at)
+        at = next((i for i, x in enumerate(libs) if i not in taken and x[:3] == lib[:3]), None)
+        if at is None:
+            at = len(libs)
+            libs.append(lib)
+        keys[key] = at
+        taken.add(at)
+
+
+def read(path, default):
+    if not os.path.exists(path):
+        return default
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def write(libs, have, keys):
     os.makedirs(OUT, exist_ok=True)
-    put = lambda name, v: open(os.path.join(OUT, name), 'w', encoding='utf-8').write(json.dumps(v, ensure_ascii=False, separators=(',', ':')))
-    put('libs.json', {'at': c['at'], 'libs': [[n, a, w, h] for a, w, n, h, _ in libs]})
+
+    def put(path, v):
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(v, f, ensure_ascii=False, separators=(',', ':'))
+    files = [{} for _ in range(128)]
+    for t in sorted(have):
+        files[shard(t)][t] = have[t]
+    put(os.path.join(OUT, 'libs.json'), {'at': datetime.date.today().isoformat(), 'libs': libs})
     for i, f in enumerate(files):
-        put(f'{i}.json', f)
-    got = [v for f in files for v in f.values()]
-    print('도서관', len(libs), '책', len(got), '못 찾은 책', sum(not v for v in got), '전체', len(books))
+        put(os.path.join(OUT, f'{i}.json'), f)
+    put(KEYS, dict(sorted(keys.items(), key=lambda x: int(x[0]))))
 
 
-if __name__ == '__main__':
+def main():
     books, count = {}, {}
-    for v in json.load(open(os.path.join(ROOT, 'data.json'), encoding='utf-8'))['celebs'].values():
+    for v in read(os.path.join(ROOT, 'data.json'), {})['celebs'].values():
         for b in v['books']:
             books.setdefault(b['title'], {'t': b['title'], 'a': b.get('author') or '', 'p': b.get('publisher') or ''})
             count[b['title']] = count.get(b['title'], 0) + 1
-    c = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {'books': {}, 'libs': {}}
-    c['at'] = datetime.date.today().isoformat()
+    libs, keys, have = read(os.path.join(OUT, 'libs.json'), {'libs': []})['libs'], read(KEYS, {}), {}
+    for i in range(128):
+        have.update(read(os.path.join(OUT, f'{i}.json'), {}))
+    have = {t: v for t, v in have.items() if t in books}
+    redo = '--all' in sys.argv, '--empty' in sys.argv
     limit = next((int(a[8:]) for a in sys.argv if a.startswith('--limit=')), None)
-    if '--write-only' not in sys.argv:
-        todo = sorted((t for t in books if t not in c['books']), key=lambda t: -count[t])[:limit]       # 많이 읽힌 책부터
-        collect({t: books[t] for t in todo}, find, c['books'], c, '책')
-        need = {k for v in c['books'].values() for k in v} - set(c['libs'])
-        collect({k: k for k in sorted(need, key=int)}, library, c['libs'], c, '도서관')
-    write(c, books)
+    todo = sorted((t for t in books if t not in have or redo[0] or redo[1] and not have[t]), key=lambda t: -count[t])[:limit or None]
+    if '--count' in sys.argv:
+        return print(len(todo))
+    done = 0
+    for n in range(0, len(todo), 200):
+        got = collect({t: books[t] for t in todo[n:n + 200]}, find, '책')
+        if len(got) >= 10 and not any(got.values()) and not redo[1]:
+            sys.exit('찾은 도서관이 하나도 없습니다. 검색 화면이 바뀌었는지 확인하세요. (저장하지 않음)')
+        new = {k for v in got.values() for k in v} - set(keys)
+        add_libs(collect({k: k for k in sorted(new, key=int)}, library, '도서관'), libs, keys)
+        for t, v in got.items():
+            if all(k in keys for k in v):           # 도서관 정보를 다 받은 책만 적는다
+                have[t] = sorted({keys[k] for k in v} - {-1})
+                done += 1
+        write(libs, have, keys)
+    print('이번에 찾은 책', done, '/', len(todo), '도서관', len(libs), '책', len(have), '못 찾은 책', sum(not v for v in have.values()), '전체', len(books))
+    if todo and not done:
+        sys.exit('한 권도 조회하지 못했습니다.')
+
+
+if __name__ == '__main__':
+    main()
