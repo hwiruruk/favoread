@@ -106,6 +106,8 @@
       <div class="tile vw"><div class="k">최근 30일 조회수</div><div class="v" id="vTotal">-</div></div>
       <div class="tile sq"><div class="k">최근 30일 사이트 검색</div><div class="v" id="sTotal">-</div></div>
       <div class="tile sq"><div class="k">결과 없는 검색</div><div class="v" id="sZero">-</div></div>
+      <div class="tile"><div class="k">방명록 도장</div><div class="v" id="gTotal">-</div></div>
+      <div class="tile"><div class="k">최근 7일 도장</div><div class="v" id="gWeek">-</div></div>
     </div>
 
     <div class="box">
@@ -129,6 +131,7 @@
         <button class="btn" type="button" data-tab="pages">인기 페이지(조회수)</button>
         <button class="btn" type="button" data-tab="queries">인기 검색어</button>
         <button class="btn" type="button" data-tab="noresult">결과 없는 검색어</button>
+        <button class="btn" type="button" data-tab="stamps">방명록 도장</button>
       </div>
       <div id="tabBody"></div>
     </div>
@@ -156,6 +159,8 @@
   var views = null;
   var searches = null;
   var tab = 'celebs';
+  // 최애의 책방 방명록 도장 — bookstore/store.js 의 STAMPS 와 같은 순서
+  var STAMPS = [['want', '💛', '읽고 싶어요'], ['read', '📖', '저도 읽었어요'], ['ask', '👀', '궁금해요'], ['love', '👏', '취향이 좋아요']];
 
   function load() { try { return localStorage.getItem(STORE) || sessionStorage.getItem(STORE) || ''; } catch (e) { return ''; } }
   function save(k, remember) {
@@ -254,7 +259,36 @@
     $('sTotal').textContent = sok ? fmt(searches.total) : '-';
     $('sZero').textContent = sok ? fmt(searches.zero) + (searches.total ? ' (' + Math.round(searches.zero / searches.total * 100) + '%)' : '') : '-';
 
+    $('gTotal').textContent = data.stamps ? fmt(data.stamps.total) : '-';
+    $('gWeek').textContent = data.stamps ? fmt(data.stamps.week) : '-';
+
     renderTab();
+  }
+
+  function stampsHtml(s) {
+    if (!s) return '<p class="empty" style="color:#e11d48;font-weight:700">도장 통계가 아직 배포되지 않았어요. 새 worker.js를 배포해 주세요.</p>';
+    if (!s.total) return '<p class="empty">아직 찍힌 도장이 없어요.</p>';
+    var shelf = function (who) {
+      return '<a href="../bookstore/?star=' + encodeURIComponent(who) + '" target="_blank" rel="noopener">' + esc(who) + '</a>';
+    };
+    return '<p style="margin:0 0 12px">' + STAMPS.map(function (x) { return x[1] + ' ' + x[2] + ' <b>' + fmt(s.kinds[x[0]]) + '</b>'; }).join(' · ')
+      + ' · 오늘 <b>' + fmt(s.today) + '</b></p>'
+      + '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>책장</th>'
+      + STAMPS.map(function (x) { return '<th class="num" title="' + x[2] + '">' + x[1] + '</th>'; }).join('')
+      + '<th class="num">합계</th></tr></thead><tbody>'
+      + s.celebs.map(function (c, i) {
+          return '<tr><td class="rank">' + (i + 1) + '</td><td>' + shelf(c.who) + '</td>'
+            + STAMPS.map(function (x) { return '<td class="num">' + fmt(c.kinds[x[0]]) + '</td>'; }).join('')
+            + '<td class="num">' + fmt(c.n) + '</td></tr>';
+        }).join('')
+      + '</tbody></table></div>'
+      + '<h2 style="margin-top:24px">최근 도장</h2><table><thead><tr><th>시간 (한국)</th><th>도장</th></tr></thead><tbody>'
+      + s.recent.map(function (r) {
+          var x = STAMPS.filter(function (y) { return y[0] === r.k; })[0] || ['', '', r.k];
+          return '<tr><td style="white-space:nowrap">' + when(r.t) + '</td><td>' + x[1] + ' ' + esc(x[2]) + ' · ' + shelf(r.who)
+            + (r.b ? ' · 『' + esc(r.b) + '』' : ' · 책장 전체') + '</td></tr>';
+        }).join('')
+      + '</tbody></table>';
   }
 
   // 막대 그래프 하나를 그린다. 하트(빨강)와 조회수(파랑)가 같은 모양을 쓴다.
@@ -314,6 +348,8 @@
           + '</tbody></table>'
           + (tab === 'noresult' ? '<p class="foot" style="margin-top:10px">사람들이 찾았는데 사이트에 결과가 없던 검색어예요. 자주 나오는 셀럽·책은 추가를 검토해 보세요.</p>' : '');
       }
+    } else if (tab === 'stamps') {
+      html = stampsHtml(data.stamps);
     } else if (tab === 'pages') {
       var ps = views && !views.error ? (views.pages || []) : [];
       html = ps.length

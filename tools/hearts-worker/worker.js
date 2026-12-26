@@ -18,7 +18,7 @@
  *                 → {"key":"c:이름","n":4,"on":true}
  *   GET  /celebs  → {"counts":{"c:이름":3,...}}  하트가 1개 이상인 모든 셀럽 (1분 캐시)
  *   GET  /top?type=c|b&limit=20  → {"items":[{"key":"c:이름","n":12},...]}   (운영자 전용)
- *   GET  /admin/stats            → 합계·일별·순위·최근 기록                  (운영자 전용)
+ *   GET  /admin/stats            → 합계·일별·순위·최근 기록, 방명록 도장 수  (운영자 전용)
  *   GET  /guestbook?who=이름 → {"counts":{"want":3,...},"recent":[{"k":"want","b":"책 제목","t":시각},...]}
  *                 최애의 책방 책장 방명록. 도장은 POST /heart 에 key "s:이름|도장|책 제목"(제목은 비워도 됨)으로 찍는다.
  *   POST /view    {"path":"/share/이름.html"}  → 204   페이지 조회수 한 번 (assets/views.js가 보낸다)
@@ -249,7 +249,7 @@ async function adminStats(env) {
   const todayStart = Math.floor((now + KST) / DAY) * DAY - KST;
   const since30 = todayStart - 29 * DAY;
 
-  const [sum, items, today, week, daily, topC, topB, recent] = await env.DB.batch([
+  const [sum, items, today, week, daily, topC, topB, recent, stampCounts, stampTime, stampRecent] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT voter) AS v FROM hearts WHERE item NOT LIKE 's:%'"),
     env.DB.prepare("SELECT COUNT(*) AS n FROM counts WHERE n > 0 AND item NOT LIKE 's:%'"),
     env.DB.prepare("SELECT COUNT(*) AS n FROM hearts WHERE created >= ?1 AND item NOT LIKE 's:%'").bind(todayStart),
@@ -260,6 +260,11 @@ async function adminStats(env) {
     env.DB.prepare("SELECT item, n FROM counts WHERE item LIKE 'c:%' AND n > 0 ORDER BY n DESC LIMIT 100"),
     env.DB.prepare("SELECT item, n FROM counts WHERE item LIKE 'b:%' AND n > 0 ORDER BY n DESC LIMIT 100"),
     env.DB.prepare("SELECT item, created FROM hearts WHERE item NOT LIKE 's:%' ORDER BY created DESC LIMIT 100"),
+    // 책방 방명록 도장 — 하트와 섞지 않고 따로 센다 (';'는 ':' 바로 다음 글자다)
+    env.DB.prepare("SELECT item, n FROM counts WHERE item >= 's:' AND item < 's;' AND n > 0"),
+    env.DB.prepare('SELECT COALESCE(SUM(created >= ?1), 0) AS today, COALESCE(SUM(created >= ?2), 0) AS week '
+                 + "FROM hearts WHERE item >= 's:' AND item < 's;'").bind(todayStart, todayStart - 6 * DAY),
+    env.DB.prepare("SELECT item, created FROM hearts WHERE item >= 's:' AND item < 's;' ORDER BY created DESC LIMIT 50"),
   ]);
 
   const byDay = new Map(daily.results.map(r => [Number(r.d), r.n]));
@@ -281,6 +286,30 @@ async function adminStats(env) {
     topCelebs: topC.results.map(pair),
     topBooks: topB.results.map(pair),
     recent: recent.results.map(r => ({ key: r.item, t: r.created })),
+    stamps: stampStats(stampCounts.results, stampTime.results[0], stampRecent.results),
+  };
+}
+
+// 도장 합계: 종류별(kinds)과 책장 주인별(celebs, 많은 순 100명)
+function stampStats(rows, time, recent) {
+  const kinds = {}, celebs = new Map();
+  let total = 0;
+  for (const r of rows) {
+    const { who, k } = parseStamp(r.item);
+    const c = celebs.get(who) || { who, n: 0, kinds: {} };
+    total += r.n;
+    c.n += r.n;
+    kinds[k] = (kinds[k] || 0) + r.n;
+    c.kinds[k] = (c.kinds[k] || 0) + r.n;
+    celebs.set(who, c);
+  }
+  return {
+    total,
+    today: time.today,
+    week: time.week,
+    kinds,
+    celebs: [...celebs.values()].sort((a, b) => b.n - a.n).slice(0, 100),
+    recent: recent.map(r => ({ ...parseStamp(r.item), t: r.created })),
   };
 }
 
