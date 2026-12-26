@@ -1375,6 +1375,8 @@ COPY_BTN_CSS = (
     '    .copy-btn:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 0 #000; background: #fef08a; }\n'
     '    .copy-btn:active { transform: none; box-shadow: 1px 1px 0 0 #000; }\n'
     '    .copy-btn.done { background: #86efac; }\n'
+    '    a.shelf-link { background: #a7f3d0; text-decoration: none; }\n'
+    '    a.shelf-link:hover { background: #6ee7b7; text-decoration: none; }\n'
 )
 
 # 한/영 전환 버튼 — body 를 기준으로 잡아 넓은 화면에서도 본문 칸 오른쪽 위에 붙는다
@@ -1388,6 +1390,12 @@ def copy_btn_html(url, label='🔗 공유 링크 복사', done='복사했어요!
     return ('<button class="copy-btn" type="button"'
             ' data-url="' + esc(url) + '" data-done="' + esc(done) + '"'
             ' title="' + esc(url) + '">' + esc(label) + '</button>')
+
+
+def bookstore_link_html(name, label, base=BASE):
+    """최애의 책방(3D)에서 이 사람 책장 앞으로 바로 가는 버튼. 책방이 ?star=이름 을 읽는다."""
+    return ('<a class="copy-btn shelf-link" href="' + base + 'bookstore/?star='
+            + quote(name, safe='') + '">' + esc(label) + '</a>')
 
 
 COPY_BTN_JS = (
@@ -3844,7 +3852,8 @@ for name, info in celebs.items():
            if get_bio(name, 'ko') else '')
         + '      <p style="margin:0;color:#666;font-size:14px">총 <strong>' + str(n_books) + '권</strong>의 도서</p>\n'
         '      <p class="heart-row">' + heart_btn_html(celeb_heart_key(name), sname + '에게 하트')
-        + copy_btn_html(make_celeb_short_url(name)) + '</p>\n'
+        + copy_btn_html(make_celeb_short_url(name))
+        + bookstore_link_html(name, '📚 ' + sname + '의 책장 보기 →') + '</p>\n'
         '    </div>\n'
         '  </header>\n'
         '\n'
@@ -6036,7 +6045,8 @@ for name, info in celebs.items():
             + '</p>\n') if _variants else '')
         + '      <p style="margin:0;color:#666;font-size:14px">' + str(n) + ' book' + ('s' if n != 1 else '') + ' read &amp; recommended</p>\n'
         '      <p class="heart-row">' + heart_btn_html(celeb_heart_key(name), 'Send ' + _name_pl + ' a heart')
-        + copy_btn_html(make_en_celeb_short_url(name), '🔗 Copy share link', 'Copied!') + '</p>\n'
+        + copy_btn_html(make_en_celeb_short_url(name), '🔗 Copy share link', 'Copied!')
+        + bookstore_link_html(name, '📚 See ' + _name_pl + '’s bookshelf →', EN_BASE) + '</p>\n'
         '    </div>\n'
         '  </header>\n'
         '  <section class="intro">\n'
