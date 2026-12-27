@@ -665,7 +665,10 @@ async function findGroups(q) {
   return [...(await groups()).values()].filter(g => [...g.words].some(w => w.includes(q))).sort((a, b) => starts(b) - starts(a) || b.members.length - a.members.length).slice(0, 3)
     .map(g => `<li><button type="button" data-group="${esc(g.key)}">${esc(tr(`${groupName(g)} 멤버 책장`, `${groupName(g)} members’ shelves`))}<small>${tr(`${g.members.length}명`, `${g.members.length} members`)}</small></button></li>`).join('');
 }
-let crew = null, house = [];                           // 지금 꽂은 그룹, 처음 꽂혀 있던 책장들
+let crew = null, house = [];                           // 지금 꽂은 그룹, 그룹을 꽂기 전의 책장들
+function toss(s) {                                     // 치운 책장의 책등 그림을 버린다 (다시 꽂으면 새로 만든다)
+  s.pages.flat().forEach(r => { const m = rowMat.get(r.sheet.id); if (m) { m.map?.dispose(); m.dispose(); rowMat.delete(r.sheet.id); } });
+}
 function setShelf(i, s) {
   const bay = bays[i];
   if (bay.s === s) return;
@@ -687,11 +690,55 @@ async function bringGroup(key, page = 0, walk = true) {
   drop();
   const gone = DB.shelves.filter(s => !next.includes(s) && !house.includes(s));
   next.forEach((s, i) => setShelf(i, s));
-  gone.forEach(s => s.pages.flat().forEach(r => { const m = rowMat.get(r.sheet.id); if (m) { m.map?.dispose(); m.dispose(); rowMat.delete(r.sheet.id); } }));
+  gone.forEach(toss);
   crew = { key, page, pages };
   index(); signs.forEach(f => f()); touch();
   const u = new URL(location); u.searchParams.set('group', g.ko); u.searchParams.delete('star'); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
   bays.forEach((b, i) => i + 1 === at && b.books.forEach(dress)); label();
+}
+
+/* ── 이어지는 책장: 처음부터 아무나 여섯 명을 꽂고, 마지막 책장을 지나면 또 다른 여섯 명이 이어진다 ── */
+const FULL = 8;                                        // 책장이 휑하지 않게 이만큼은 읽은 사람만 뽑는다
+const dealt = new Set(), laps = [];                  // 이번에 이미 나온 사람, 지나온 책장 묶음
+let lap = 0, ahead = null;                           // 지금 묶음, 미리 받아 두는 다음 묶음
+async function deal() {
+  const { celebs } = await people();
+  const all = Object.keys(celebs).filter(n => new Set(celebs[n].books.map(b => b.title)).size >= FULL);
+  let pool = all.filter(n => !dealt.has(n));
+  if (pool.length < bays.length) { dealt.clear(); pool = all; }          // 다 나왔으면 처음부터 다시 섞는다
+  const who = [];
+  while (who.length < 6 && pool.length) who.push(...pool.splice(Math.random() * pool.length | 0, 1));
+  who.forEach(n => dealt.add(n));
+  const next = await Promise.all(who.map(starShelf));
+  next.flatMap(s => s.pages[0].flatMap(r => r.b)).forEach(([id]) => remote(DB.books[id].su));
+  return next;
+}
+const dealAhead = () => ahead ??= deal().catch(e => { console.error(e); ahead = null; return null; });
+function hang(next) {                                  // 여섯 책장을 통째로 바꿔 꽂는다
+  const gone = DB.shelves.filter(s => !next.includes(s));
+  drop(); next.forEach((s, i) => setShelf(i, s)); gone.forEach(toss);
+  house = [...next]; crew = null; index(); signs.forEach(f => f()); touch();
+  const u = new URL(location); u.searchParams.delete('group'); u.searchParams.delete('star'); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
+}
+async function turnRound(d) {
+  const job = ++bringing;
+  go(at);
+  let next = laps[lap + d];
+  if (!next) {
+    $('where').textContent = tr('책장을 채우는 중이에요', 'Filling the shelves…');
+    next = await dealAhead();
+    if (job !== bringing) return;
+    if (!next) { label(); $('where').textContent = tr('책장을 불러오지 못했어요', 'Could not load these shelves'); return; }
+    ahead = null;
+  }
+  laps[lap] = [...DB.shelves]; lap += d;
+  hang(next); go(d > 0 ? 1 : bays.length);
+  if (!laps[lap + 1]) dealAhead();
+}
+function walk(d) {                                     // 옆으로 한 칸
+  if (d > 0 && at === bays.length) return crew && crew.page + 1 < crew.pages ? bringGroup(crew.key, crew.page + 1) : turnRound(1);
+  if (d < 0 && at === 1 && lap > 0 && !crew) return turnRound(-1);
+  go(at + d);
 }
 
 /* ── 걷기 ── */
@@ -1041,7 +1088,7 @@ async function stamp(k) {
 
 /* ── 매장 안내 · 책갈피 ── */
 const INFO = tr([
-  ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요.'],
+  ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요. 마지막 책장을 지나면 다른 최애들의 책장이 계속 이어져요.'],
   ['독서 기록 보기', '책장 이름을 누르면 최애의 독서에 있는 그 사람의 페이지로 가요.'],
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
   ['도서관에서 찾기', '책을 펼치고 누르면 우리 동네 어느 도서관에 그 책이 있는지 나와요. 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다.'],
@@ -1050,7 +1097,7 @@ const INFO = tr([
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
 ], [
-  ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf.'],
+  ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf. Past the last one, more stars’ shelves keep coming.'],
   ['Reading list', 'Tap the shelf name to open that star’s page on My Bias Book.'],
   ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
   ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
@@ -1277,7 +1324,7 @@ function gestures() {
     const d = down; down = null;
     if (d.moved > 8) {
       const dx = e.clientX - d.x; now.p.addScaledVector(right, -dragX); now.t.addScaledVector(right, -dragX);
-      return go(Math.abs(dx) > 45 && e.type === 'pointerup' ? at - Math.sign(dx) : at);
+      return Math.abs(dx) > 45 && e.type === 'pointerup' ? walk(-Math.sign(dx)) : go(at);
     }
     if (e.type !== 'pointerup' || opened) return;
     const o = pick(e.clientX, e.clientY);
@@ -1293,7 +1340,7 @@ function gestures() {
   room.addEventListener('wheel', e => {
     e.preventDefault(); if (fly || opened || ms() - wheel < 700) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(d) > 12) { wheel = ms(); go(at + Math.sign(d)); }
+    if (Math.abs(d) > 12) { wheel = ms(); walk(Math.sign(d)); }
   }, { passive: false });
   const ms = () => performance.now();
   // 든 책은 옆으로 밀어 넘기고, 빈 곳을 누르면 내려놓는다
@@ -1327,9 +1374,9 @@ function gestures() {
     if (e.key === 'Escape') return opened ? closeBook() : panel === 'find' || document.activeElement === $('find') ? closeFind() : closeGuide();
     if (e.target.matches('input,select')) return;
     if (opened) { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); return; }
-    if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1);
+    if (e.key === 'ArrowLeft') walk(-1); if (e.key === 'ArrowRight') walk(1);
   });
-  $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
+  $('prev').onclick = () => walk(-1); $('next').onclick = () => walk(1);
   $('swap').onclick = () => swap();
   $('crew').onclick = () => crew && bringGroup(crew.key, (crew.page + 1) % crew.pages);
   $('close').onclick = closeBook;
@@ -1405,16 +1452,20 @@ async function start() {
   await Promise.all(['500 20px "KoPubWorld Batang"', '700 20px "KoPubWorld Batang"', '500 20px "KoPubWorld Dotum"', '700 20px "KoPubWorld Dotum"', '700 20px "Space Grotesk"']
     .map(f => document.fonts.load(f, '최애의 책방 A').catch(() => {}))); bar(55);
   buildRoom(); buildTable(); table.add(stack.g);
+  const first = await soon(dealAhead(), 9000);
+  if (first) { DB.shelves = first; ahead = null; }
+  bar(70);
   DB.shelves.forEach(buildBay); scene.add(outside);
   stops.push(tr('가장 많이 읽은 책', 'Most read books'), ...DB.shelves.map(s => shelfOf(s.name)), tr('창가 자리', 'Window seat'));
   index(); size(); paint(); fillTable(); bays.forEach(fillBay); gestures(); paintMark();
   go(0, true);
-  let n = 0; const all = [...rowMat.values()].map(m => m.ready.then(() => bar(55 + 45 * ++n / rowMat.size)));
+  let n = 0; const all = [...rowMat.values()].map(m => m.ready.then(() => bar(70 + 30 * ++n / rowMat.size)));
   await Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 6000))]);
   liveWeather();
   requestAnimationFrame(frame);
   $('load').classList.add('off');
   house = [...DB.shelves];
+  if (first) dealAhead();                              // 늦어진 첫 묶음은 다음 책장으로 쓴다
   const asked = new URLSearchParams(location.search), star = asked.get('star'), group = asked.get('group');
   if (star || group) (async () => {
     // 그룹 주소로 들어왔으면 멤버를 먼저 꽂고, 보던 책장이 있으면 그 앞으로 간다
