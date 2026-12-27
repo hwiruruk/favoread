@@ -42,7 +42,7 @@ const KNOWN_TTL = 3600 * 1000;
 const IP_DAILY_PER_ITEM = 10; // IP 하나가 같은 셀럽·책에 하루 넣을 수 있는 하트 수
 const CELEBS_TTL = 60;        // /celebs 캐시 초
 // 작가 몰아누르기 차단: IP 하나가 BURST_AUTHORS의 책에 BURST_WINDOW 안에 BURST_LIMIT번
-// 하트를 넣으면, 그날(한국 시간)은 그 작가 책에 더 넣을 수 없다.
+// 하트나 책방 방명록 도장을 넣으면, 그날(한국 시간)은 그 작가 책에 더 넣을 수 없다.
 const BURST_AUTHORS = ['박노해'];
 const BURST_LIMIT = 5;
 const BURST_WINDOW = 10 * 60 * 1000;
@@ -498,7 +498,7 @@ function validKeyFormat(k) {
 // 사이트의 data.json에 있는 셀럽·책만 하트를 받는다. 아무 문자열이나
 // 키로 쌓이는 것을 막기 위해서다. data.json을 못 읽으면 형식 검사만 한다.
 let known = null;
-let sameAuthor = new Map();   // BURST_AUTHORS의 책 키 → 같은 작가 책 키 전부
+let sameAuthor = new Map();   // BURST_AUTHORS의 책 하트·도장 키 → 같은 작가의 키 전부
 let knownAt = 0;
 
 async function isKnown(key) {
@@ -526,6 +526,8 @@ async function isKnown(key) {
             if (author) {
               if (!byAuthor.has(author)) byAuthor.set(author, new Set());
               byAuthor.get(author).add('b:' + String(b.title).trim());
+              // 책방 방명록에서 이 책을 고르고 찍는 도장도 같이 센다
+              for (const k of STAMPS) byAuthor.get(author).add('s:' + name + '|' + k + '|' + b.title);
             }
           }
         }
