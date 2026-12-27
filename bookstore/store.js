@@ -785,7 +785,7 @@ function label() {
   $('where').textContent = stops[at];
   if (bay) linkPage($('page'), bay.s.full); else { $('page').removeAttribute('href'); delete $('page').dataset.full; }
   $('crew').hidden = !(crew?.pages > 1);
-  $('picks').textContent = onPicks ? tr('랜덤 책장 보기', 'Random shelves') : tr('🔥 핫 책장 보기', '🔥 Hot shelves');
+  $('picks').textContent = onPicks ? tr('랜덤 책장 보기', 'Random shelves') : tr('주목받는 셀럽의 책장', 'Stars in the spotlight');
   if (crew) $('crew').textContent = `${tr('다음 멤버', 'More members')} ${crew.page + 1}/${crew.pages}`;
   $('swap').hidden = pages < 2; $('guest').hidden = $('shot').hidden = !bay; showStamps();
   $('swap').textContent = `${at ? tr('책 바꿔 꽂기', 'More books') : tr('다른 책 보기', 'More books')} ${page + 1}/${pages}`;
@@ -1099,7 +1099,7 @@ async function stamp(k) {
 
 /* ── 매장 안내 · 책갈피 ── */
 const INFO = tr([
-  ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요. 마지막 책장을 지나면 다른 최애들의 책장이 계속 이어져요. 핫 책장 보기를 누르면 요즘 핫한 최애들을 볼 수 있어요.'],
+  ['둘러보기', '화면을 옆으로 밀거나 아래 화살표를 누르면 다음 책장으로 가요. 마지막 책장을 지나면 다른 최애들의 책장이 계속 이어져요. 주목받는 셀럽의 책장을 누르면 요즘 주목받는 셀럽들을 볼 수 있어요.'],
   ['독서 기록 보기', '책장 이름을 누르면 최애의 독서에 있는 그 사람의 페이지로 가요.'],
   ['책 꺼내 보기', '책을 누르면 소개와 이 책을 읽은 최애, 출처가 나와요. 옆으로 밀면 옆에 꽂힌 책으로 넘어가요.'],
   ['도서관에서 찾기', '책을 펼치고 누르면 우리 동네 어느 도서관에 그 책이 있는지 나와요. 국립중앙도서관 국가자료종합목록(KOLIS-NET)을 이용했습니다.'],
@@ -1108,7 +1108,7 @@ const INFO = tr([
   ['책갈피', '마음에 드는 책을 모아 둬요. 지금 쓰는 브라우저에만 저장돼요.'],
   ['창가 자리', '창밖 풍경은 서울의 계절과 날씨를 따라가요. 직접 골라 볼 수도 있어요.'],
 ], [
-  ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf. Past the last one, more stars’ shelves keep coming. Tap Hot shelves to see the stars trending now.'],
+  ['Looking around', 'Swipe sideways or use the arrows below to walk to the next shelf. Past the last one, more stars’ shelves keep coming. Tap Stars in the spotlight to see who is getting attention now.'],
   ['Reading list', 'Tap the shelf name to open that star’s page on My Bias Book.'],
   ['Opening a book', 'Tap a book for a short intro, the stars who read it, and where we found out. Swipe to see the next book.'],
   ['Guestbook', 'Leave a stamp at any shelf. No name is kept, and tapping again removes it.', 1],
