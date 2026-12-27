@@ -639,6 +639,61 @@ async function bringStar(full, title) {                // 지금 선 자리의 �
   if (e) fetchBook(e); else if (at !== i + 1) go(i + 1); else { bays[i].books.forEach(dress); label(); }
 }
 
+/* ── 그룹 책장: 그룹 이름으로 찾으면 책장을 멤버들 것으로 바꿔 꽂는다 ──
+   그룹은 이름 끝 괄호에서 읽는다(산(에이티즈)). 영문 그룹명이 같으면 한 그룹이다(SF9 / 에스에프나인). generate.py 의 그룹 페이지와 같은 기준 */
+const SUFFIX = /\(([^)]+)\)\s*$/, NOT_GROUP = new Set(['영화감독', '배우', '가수', '감독', '작가', '모델', '방송인', '셰프']);
+const ALIAS = { bts: ['방탄소년단'], 'tomorrowxtogether': ['투모로우바이투게더', 'txt'], itzy: ['있지'], seventeen: ['svt'], snsd: ['girlsgeneration'] };
+const groups = once(async () => {
+  const { celebs } = await people(), suffix = s => SUFFIX.exec(s || '')?.[1].replace(/^[\s([]+|[\s)\]]+$/g, '');
+  const list = Object.keys(celebs).map(n => [n, suffix(n), suffix(celebs[n].nameEn)]).filter(([, ko]) => ko && !NOT_GROUP.has(ko) && !/^\d+$/.test(ko));
+  const english = new Map(list.filter(x => x[2]).map(([, ko, en]) => [plain(ko), en])), map = new Map();
+  for (const [n, ko, own] of list) {
+    const en = own || english.get(plain(ko)), key = plain(en || ko);
+    const g = map.get(key) || { key, ko, en, words: new Set([key, ...ALIAS[key] || []]), members: [] };
+    if (!/[가-힣]/.test(g.ko) && /[가-힣]/.test(ko)) g.ko = ko;
+    g.words.add(plain(ko)); g.members.push(n); map.set(key, g);
+  }
+  for (const [key, g] of map) {
+    if (g.members.length < 2) map.delete(key);
+    else g.members.sort((a, b) => celebs[b].books.length - celebs[a].books.length);
+  }
+  return map;
+});
+const groupName = g => EN && g.en || g.ko;
+async function findGroups(q) {
+  const starts = g => [...g.words].some(w => w.startsWith(q));
+  return [...(await groups()).values()].filter(g => [...g.words].some(w => w.includes(q))).sort((a, b) => starts(b) - starts(a) || b.members.length - a.members.length).slice(0, 3)
+    .map(g => `<li><button type="button" data-group="${esc(g.key)}">${esc(tr(`${groupName(g)} 멤버 책장`, `${groupName(g)} members’ shelves`))}<small>${tr(`${g.members.length}명`, `${g.members.length} members`)}</small></button></li>`).join('');
+}
+let crew = null, house = [];                           // 지금 꽂은 그룹, 처음 꽂혀 있던 책장들
+function setShelf(i, s) {
+  const bay = bays[i];
+  if (bay.s === s) return;
+  DB.shelves[i] = bay.s = s; bay.page = 0; stops[i + 1] = shelfOf(s.name);
+  fillBay(bay);
+}
+// 멤버를 책장 수만큼(6명씩) 왼쪽부터 꽂는다. 자리가 남으면 처음 책장이 그대로 남는다
+async function bringGroup(key, page = 0, walk = true) {
+  closeGuide();
+  const g = (await groups()).get(key); if (!g) return;
+  const job = ++bringing, pages = Math.ceil(g.members.length / bays.length), who = g.members.slice(page * bays.length, (page + 1) * bays.length);
+  if (walk) go(1);
+  $('where').textContent = tr('책장을 채우는 중이에요', 'Filling the shelves…');
+  let next;
+  try { next = await Promise.all(who.map(full => [...house, ...DB.shelves].find(s => s.full === full) || starShelf(full))); }
+  catch (e) { console.error(e); if (job === bringing) { label(); $('where').textContent = tr('책장을 불러오지 못했어요', 'Could not load these shelves'); } return; }
+  if (job !== bringing) return;
+  next.push(...house.filter(s => !who.includes(s.full)).slice(0, bays.length - next.length));
+  drop();
+  const gone = DB.shelves.filter(s => !next.includes(s) && !house.includes(s));
+  next.forEach((s, i) => setShelf(i, s));
+  gone.forEach(s => s.pages.flat().forEach(r => { const m = rowMat.get(r.sheet.id); if (m) { m.map?.dispose(); m.dispose(); rowMat.delete(r.sheet.id); } }));
+  crew = { key, page, pages };
+  index(); signs.forEach(f => f()); touch();
+  const u = new URL(location); u.searchParams.set('group', g.ko); u.searchParams.delete('star'); try { history.replaceState(null, '', u); } catch { /* 주소를 못 바꾸는 곳 */ }
+  bays.forEach((b, i) => i + 1 === at && b.books.forEach(dress)); label();
+}
+
 /* ── 걷기 ── */
 let at = 0, fly = null, dragX = 0, look = { x: 0, y: 0, tx: 0, ty: 0 };
 const now = { p: new T.Vector3(), t: new T.Vector3() };
@@ -672,6 +727,8 @@ function label() {
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
   if (bay) linkPage($('page'), bay.s.full); else { $('page').removeAttribute('href'); delete $('page').dataset.full; }
+  $('crew').hidden = !(crew?.pages > 1);
+  if (crew) $('crew').textContent = `${tr('다음 멤버', 'More members')} ${crew.page + 1}/${crew.pages}`;
   $('swap').hidden = pages < 2; $('guest').hidden = $('shot').hidden = !bay; showStamps();
   $('swap').textContent = `${at ? tr('책 바꿔 꽂기', 'More books') : tr('다른 책 보기', 'More books')} ${page + 1}/${pages}`;
   const here = win ? [] : bay ? bay.books : stack.books;
@@ -1023,7 +1080,7 @@ async function findStars(q) {
 async function search() {
   const box = $('find'), q = plain(box.value);
   if (!q) { if (panel === 'find') closeGuide(); return; }
-  const who = await findStars(q).catch(() => '');
+  const who = (await findGroups(q).catch(() => '')) + await findStars(q).catch(() => '');
   const has = b => plain([b.t, b.a, b.te, b.ae].join('|')).includes(q);
   const here = every.filter(x => has(DB.books[x.id])).slice(0, 30), shown = new Set(here.map(x => DB.books[x.id].t));
   // 지금 꽂혀 있지 않은 책은 읽은 사람의 책장을 불러와 보여 준다
@@ -1274,6 +1331,7 @@ function gestures() {
   });
   $('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
   $('swap').onclick = () => swap();
+  $('crew').onclick = () => crew && bringGroup(crew.key, (crew.page + 1) % crew.pages);
   $('close').onclick = closeBook;
   $('sky').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1313,6 +1371,7 @@ function gestures() {
     if (b.dataset.shot) sendShot(b.dataset.shot);
     if (b.dataset.go) { closeGuide(); go(+b.dataset.go); }
     if (b.dataset.e) fetchBook(every[+b.dataset.e]);
+    if (b.dataset.group) { track('bring_group', { group: b.dataset.group }); bringGroup(b.dataset.group); }
     if (b.dataset.who) { track('bring_shelf', { star: b.dataset.who }); bringStar(b.dataset.who, b.dataset.t); }
   };
   $('sheet').addEventListener('click', e => {
@@ -1355,8 +1414,16 @@ async function start() {
   liveWeather();
   requestAnimationFrame(frame);
   $('load').classList.add('off');
-  const star = new URLSearchParams(location.search).get('star');
-  if (star) people().then(d => d.celebs[star] && bringStar(star)).catch(() => {});
+  house = [...DB.shelves];
+  const asked = new URLSearchParams(location.search), star = asked.get('star'), group = asked.get('group');
+  if (star || group) (async () => {
+    // 그룹 주소로 들어왔으면 멤버를 먼저 꽂고, 보던 책장이 있으면 그 앞으로 간다
+    if (group) {
+      const g = [...(await groups()).values()].find(g => g.words.has(plain(group)));
+      if (g) await bringGroup(g.key, star ? Math.max(0, Math.floor(g.members.indexOf(star) / bays.length)) : 0);
+    }
+    if (star && (await people()).celebs[star]) { await bringStar(star); const u = new URL(location); if (group) { u.searchParams.set('group', group); history.replaceState(null, '', u); } }
+  })().catch(e => console.error(e));
   if (!still) { now.p.add(new T.Vector3(.5, .5, 1.6)); const v = view(0); fly = { p: now.p.clone(), t: now.t.clone(), v, k: 0, s: 1.8 }; }
 }
 start().catch(e => {
