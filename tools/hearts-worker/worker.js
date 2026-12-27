@@ -41,6 +41,11 @@ const RATE_LIMIT = 40;       // IP 하나가 1분에 누를 수 있는 횟수
 const KNOWN_TTL = 3600 * 1000;
 const IP_DAILY_PER_ITEM = 10; // IP 하나가 같은 셀럽·책에 하루 넣을 수 있는 하트 수
 const CELEBS_TTL = 60;        // /celebs 캐시 초
+// 출판사 몰아누르기 차단: IP 하나가 같은 출판사 책에 PUB_BURST_WINDOW 안에 PUB_BURST_LIMIT번
+// 하트를 넣으면, 그날(한국 시간)은 그 출판사 책에 더 넣을 수 없다.
+const PUB_BURST_LIMIT = 5;
+const PUB_BURST_WINDOW = 10 * 60 * 1000;
+const PUB_BURST_ONLY = [];    // 특정 출판사만 막으려면 이름을 적는다. 예: ['민음사']. 비우면 모든 출판사
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -445,13 +450,14 @@ async function insertHeart(env, key, voter, ipHash, now) {
         .bind(key, ipHash, todayStart)
         .first();
       hasIpCol = true;
-      if (row && row.c >= IP_DAILY_PER_ITEM) {
+      const overDaily = row && row.c >= IP_DAILY_PER_ITEM;
+      if (overDaily || await publisherBurst(env, key, ipHash, todayStart)) {
         // 이미 이 브라우저가 누른 하트라면 제한과 상관없이 그대로 둔다
         const mine = await env.DB
           .prepare('SELECT 1 AS x FROM hearts WHERE item = ?1 AND voter = ?2')
           .bind(key, voter)
           .first();
-        if (!mine) throw new HttpError(429, 'daily limit');
+        if (!mine) throw new HttpError(429, overDaily ? 'daily limit' : 'publisher limit');
         return { meta: { changes: 0 } };
       }
       return await env.DB
@@ -470,6 +476,19 @@ async function insertHeart(env, key, voter, ipHash, now) {
     .run();
 }
 
+// 오늘 이 IP가 이 책의 출판사 책에 넣은 하트 중, PUB_BURST_LIMIT개가 PUB_BURST_WINDOW 안에 몰린 적이 있는가
+async function publisherBurst(env, key, ipHash, todayStart) {
+  const books = sameAsPublisher.get(key);
+  if (!books) return false;
+  const { results } = await env.DB
+    .prepare('SELECT created FROM hearts WHERE item IN (SELECT value FROM json_each(?1)) '
+           + 'AND ip = ?2 AND created >= ?3 ORDER BY created')
+    .bind(JSON.stringify(books), ipHash, todayStart)
+    .all();
+  const t = results.map(r => r.created);
+  return t.some((v, i) => i >= PUB_BURST_LIMIT - 1 && v - t[i - PUB_BURST_LIMIT + 1] <= PUB_BURST_WINDOW);
+}
+
 // ── 검증 ───────────────────────────────────────────────────────────
 
 function validKeyFormat(k) {
@@ -479,6 +498,7 @@ function validKeyFormat(k) {
 // 사이트의 data.json에 있는 셀럽·책만 하트를 받는다. 아무 문자열이나
 // 키로 쌓이는 것을 막기 위해서다. data.json을 못 읽으면 형식 검사만 한다.
 let known = null;
+let sameAsPublisher = new Map();   // 책 키 → 같은 출판사 책 키 전부
 let knownAt = 0;
 
 async function isKnown(key) {
@@ -495,16 +515,27 @@ async function isKnown(key) {
       if (!res.ok) throw new Error('data.json ' + res.status);
       const data = await res.json();
       const set = new Set();
+      const byPub = new Map();
       for (const [name, info] of Object.entries(data.celebs || {})) {
         set.add('c:' + name);
         for (const b of info.books || []) {
           if (b && b.title) {
             set.add('b:' + String(b.title).trim());
             set.add('r:' + name + '|' + b.title);
+            const pub = String(b.publisher || '').trim();
+            if (pub && (!PUB_BURST_ONLY.length || PUB_BURST_ONLY.includes(pub))) {
+              if (!byPub.has(pub)) byPub.set(pub, new Set());
+              byPub.get(pub).add('b:' + String(b.title).trim());
+            }
           }
         }
       }
       known = set;
+      sameAsPublisher = new Map();
+      for (const books of byPub.values()) {
+        const list = [...books];
+        for (const k of list) sameAsPublisher.set(k, list);
+      }
       knownAt = Date.now();
     } catch (e) {
       console.error(e);
