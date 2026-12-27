@@ -67,8 +67,8 @@ header>*{pointer-events:auto}
 #page:not([href]) span{display:none}
 #page[href]:hover strong,#sheet .from a:hover{text-decoration:underline;text-underline-offset:4px}
 #stop strong{display:block;min-width:0;font:700 16px/1.4 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#swap,#guest,#crew{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:3px 8px}
-#swap:hover,#guest:hover,#crew:hover{color:var(--ink)}
+#swap,#guest,#crew,#picks{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:3px 8px}
+#swap:hover,#guest:hover,#crew:hover,#picks:hover{color:var(--ink)}
 .open #stop{opacity:0;pointer-events:none;transform:translate(-50%,20px)}
 #sky{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 74px);transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:calc(100% - 24px);pointer-events:none}
 #sky div{display:flex;gap:2px;background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:3px;pointer-events:auto}
@@ -77,11 +77,11 @@ header>*{pointer-events:auto}
 #sky [aria-pressed=true]{background:var(--yellow);color:var(--on-yellow)}
 #sky p{margin:0;order:-1;font-size:13px;font-weight:700;background:var(--bg);border-radius:99px;padding:3px 12px}
 @media(min-width:1000px){#sky{left:40px;bottom:20px;width:auto;transform:none;justify-items:start}}
-#stamps{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);gap:10px;font-family:var(--serif);font-size:14px;transition:opacity .3s}
+#stamps{position:fixed;z-index:2;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + var(--stop,62px) + 8px);transform:translateX(-50%);gap:10px;font-family:var(--serif);font-size:14px;transition:opacity .3s}
 #stamps span{font:500 13px var(--sans)}
 @media(min-width:1000px){#stamps{left:calc(50% + 204px);bottom:max(28px,env(safe-area-inset-bottom));transform:none}}
 .open #stamps,.open #shot{opacity:0;pointer-events:none}
-#shot{position:fixed;z-index:2;right:12px;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 124px);width:48px;height:48px;padding:0;transition:opacity .3s}
+#shot{position:fixed;z-index:2;right:12px;bottom:calc(max(20px,env(safe-area-inset-bottom)) + var(--stop,62px) + 62px);width:48px;height:48px;padding:0;transition:opacity .3s}
 @media(min-width:1000px){#shot{right:40px;bottom:max(24px,env(safe-area-inset-bottom))}}
 .shot{display:block;width:auto;max-width:100%;height:auto;max-height:52vh;margin:0 auto;border:1px solid var(--border)}
 .send{display:flex;gap:8px;margin:12px 0 10px}.send .pill{flex:1}
@@ -186,7 +186,7 @@ header>*{pointer-events:auto}
 }
 @media(max-width:374px){.acts .pill{padding:0 8px}}
 @media(max-width:374px){.logo::before{display:none}}
-@media(max-width:344px){#swap,#guest,#crew{font-size:12px;padding:3px 4px}.acts{gap:2px}.acts .pill{padding:0 5px;gap:2px;font-size:12px}header{gap:4px}.logo{font-size:14px;gap:4px}}
+@media(max-width:344px){#swap,#guest,#crew,#picks{font-size:12px;padding:3px 4px}.acts{gap:2px}.acts .pill{padding:0 5px;gap:2px;font-size:12px}header{gap:4px}.logo{font-size:14px;gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -206,7 +206,7 @@ header>*{pointer-events:auto}
 </header>
 <nav id="stop" aria-label="책장 이동">
   <button class="ar" id="prev" type="button" aria-label="이전 책장">←</button>
-  <div><a id="page"><strong id="where" aria-live="polite"></strong><span>독서 기록 보기</span></a><button id="swap" type="button"></button><button id="crew" type="button" hidden></button><button id="guest" type="button" hidden>다른 최애 책장</button></div>
+  <div><a id="page"><strong id="where" aria-live="polite"></strong><span>독서 기록 보기</span></a><button id="swap" type="button"></button><button id="crew" type="button" hidden></button><button id="guest" type="button" hidden>다른 최애 책장</button><button id="picks" type="button"></button></div>
   <button class="ar" id="next" type="button" aria-label="다음 책장">→</button>
 </nav>
 <button class="pill" id="stamps" type="button" aria-expanded="false" hidden></button>
