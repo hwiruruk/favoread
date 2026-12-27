@@ -41,6 +41,11 @@ const RATE_LIMIT = 40;       // IP 하나가 1분에 누를 수 있는 횟수
 const KNOWN_TTL = 3600 * 1000;
 const IP_DAILY_PER_ITEM = 10; // IP 하나가 같은 셀럽·책에 하루 넣을 수 있는 하트 수
 const CELEBS_TTL = 60;        // /celebs 캐시 초
+// 작가 몰아누르기 차단: IP 하나가 BURST_AUTHORS의 책에 BURST_WINDOW 안에 BURST_LIMIT번
+// 하트나 책방 방명록 도장을 넣으면, 그날(한국 시간)은 그 작가 책에 더 넣을 수 없다.
+const BURST_AUTHORS = ['박노해'];
+const BURST_LIMIT = 5;
+const BURST_WINDOW = 10 * 60 * 1000;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -445,13 +450,14 @@ async function insertHeart(env, key, voter, ipHash, now) {
         .bind(key, ipHash, todayStart)
         .first();
       hasIpCol = true;
-      if (row && row.c >= IP_DAILY_PER_ITEM) {
+      const overDaily = row && row.c >= IP_DAILY_PER_ITEM;
+      if (overDaily || await authorBurst(env, key, ipHash, todayStart)) {
         // 이미 이 브라우저가 누른 하트라면 제한과 상관없이 그대로 둔다
         const mine = await env.DB
           .prepare('SELECT 1 AS x FROM hearts WHERE item = ?1 AND voter = ?2')
           .bind(key, voter)
           .first();
-        if (!mine) throw new HttpError(429, 'daily limit');
+        if (!mine) throw new HttpError(429, overDaily ? 'daily limit' : 'author limit');
         return { meta: { changes: 0 } };
       }
       return await env.DB
@@ -470,6 +476,19 @@ async function insertHeart(env, key, voter, ipHash, now) {
     .run();
 }
 
+// 오늘 이 IP가 이 책의 작가 책에 넣은 하트 중, BURST_LIMIT개가 BURST_WINDOW 안에 몰린 적이 있는가
+async function authorBurst(env, key, ipHash, todayStart) {
+  const books = sameAuthor.get(key);
+  if (!books) return false;
+  const { results } = await env.DB
+    .prepare('SELECT created FROM hearts WHERE item IN (SELECT value FROM json_each(?1)) '
+           + 'AND ip = ?2 AND created >= ?3 ORDER BY created')
+    .bind(JSON.stringify(books), ipHash, todayStart)
+    .all();
+  const t = results.map(r => r.created);
+  return t.some((v, i) => i >= BURST_LIMIT - 1 && v - t[i - BURST_LIMIT + 1] <= BURST_WINDOW);
+}
+
 // ── 검증 ───────────────────────────────────────────────────────────
 
 function validKeyFormat(k) {
@@ -479,6 +498,7 @@ function validKeyFormat(k) {
 // 사이트의 data.json에 있는 셀럽·책만 하트를 받는다. 아무 문자열이나
 // 키로 쌓이는 것을 막기 위해서다. data.json을 못 읽으면 형식 검사만 한다.
 let known = null;
+let sameAuthor = new Map();   // BURST_AUTHORS의 책 하트·도장 키 → 같은 작가의 키 전부
 let knownAt = 0;
 
 async function isKnown(key) {
@@ -495,16 +515,29 @@ async function isKnown(key) {
       if (!res.ok) throw new Error('data.json ' + res.status);
       const data = await res.json();
       const set = new Set();
+      const byAuthor = new Map();
       for (const [name, info] of Object.entries(data.celebs || {})) {
         set.add('c:' + name);
         for (const b of info.books || []) {
           if (b && b.title) {
             set.add('b:' + String(b.title).trim());
             set.add('r:' + name + '|' + b.title);
+            const author = BURST_AUTHORS.find(a => String(b.author || '').includes(a));
+            if (author) {
+              if (!byAuthor.has(author)) byAuthor.set(author, new Set());
+              byAuthor.get(author).add('b:' + String(b.title).trim());
+              // 책방 방명록에서 이 책을 고르고 찍는 도장도 같이 센다
+              for (const k of STAMPS) byAuthor.get(author).add('s:' + name + '|' + k + '|' + b.title);
+            }
           }
         }
       }
       known = set;
+      sameAuthor = new Map();
+      for (const books of byAuthor.values()) {
+        const list = [...books];
+        for (const k of list) sameAuthor.set(k, list);
+      }
       knownAt = Date.now();
     } catch (e) {
       console.error(e);
