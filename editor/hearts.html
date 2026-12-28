@@ -273,7 +273,14 @@
     };
     return '<p style="margin:0 0 12px">' + STAMPS.map(function (x) { return x[1] + ' ' + x[2] + ' <b>' + fmt(s.kinds[x[0]]) + '</b>'; }).join(' · ')
       + ' · 오늘 <b>' + fmt(s.today) + '</b></p>'
-      + '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>책장</th>'
+      + '<h2>최근 도장</h2><table><thead><tr><th>시간 (한국)</th><th>도장</th></tr></thead><tbody>'
+      + s.recent.map(function (r) {
+          var x = STAMPS.filter(function (y) { return y[0] === r.k; })[0] || ['', '', r.k];
+          return '<tr><td style="white-space:nowrap">' + when(r.t) + '</td><td>' + x[1] + ' ' + esc(x[2]) + ' · ' + shelf(r.who)
+            + (r.b ? ' · 『' + esc(r.b) + '』' : ' · 책장 전체') + '</td></tr>';
+        }).join('')
+      + '</tbody></table>'
+      + '<h2 style="margin-top:24px">책장별 도장</h2><div style="overflow-x:auto"><table><thead><tr><th>#</th><th>책장</th>'
       + STAMPS.map(function (x) { return '<th class="num" title="' + x[2] + '">' + x[1] + '</th>'; }).join('')
       + '<th class="num">합계</th></tr></thead><tbody>'
       + s.celebs.map(function (c, i) {
@@ -281,14 +288,7 @@
             + STAMPS.map(function (x) { return '<td class="num">' + fmt(c.kinds[x[0]]) + '</td>'; }).join('')
             + '<td class="num">' + fmt(c.n) + '</td></tr>';
         }).join('')
-      + '</tbody></table></div>'
-      + '<h2 style="margin-top:24px">최근 도장</h2><table><thead><tr><th>시간 (한국)</th><th>도장</th></tr></thead><tbody>'
-      + s.recent.map(function (r) {
-          var x = STAMPS.filter(function (y) { return y[0] === r.k; })[0] || ['', '', r.k];
-          return '<tr><td style="white-space:nowrap">' + when(r.t) + '</td><td>' + x[1] + ' ' + esc(x[2]) + ' · ' + shelf(r.who)
-            + (r.b ? ' · 『' + esc(r.b) + '』' : ' · 책장 전체') + '</td></tr>';
-        }).join('')
-      + '</tbody></table>';
+      + '</tbody></table></div>';
   }
 
   // 막대 그래프 하나를 그린다. 하트(빨강)와 조회수(파랑)가 같은 모양을 쓴다.
