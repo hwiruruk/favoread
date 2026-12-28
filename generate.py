@@ -7390,7 +7390,6 @@ def _en_showcase():
     for ko, en in (
         ('최애의 책방과 독서 취향 매칭', 'My Bias Bookstore and Book Match'),
         ('최애의 책방 베타, 스타들의 책장을 걸어 다니며 구경하기', 'My Bias Bookstore, beta. Walk around the stars’ bookshelves'),
-        ('</u>최애의 책방<em>베타</em>', '</u>My Bias Bookstore<em>Beta</em>'),
         ('영업 중', 'Open'),
         ('스타들의 책장을 걸어 다니며 구경해 보세요', 'Walk around the stars’ bookshelves'),
         ('책방 들어가기 →', 'Enter the bookstore →'),
@@ -7398,8 +7397,10 @@ def _en_showcase():
         ('표지만 보고 10번 고르면, 같은 책을 읽은 연예인을 찾아드려요.', 'Pick a book cover 10 times and we’ll find the star who shares your taste.'),
         ('독서 취향 매칭 시작 →', 'Start Book Match →'),
         ('약 1분 · 로그인 없음', 'About 1 minute · No login'),
-        ('>최애의 책방</button>', '>Bookstore</button>'),
-        ('>독서 매칭</button>', '>Book Match</button>'),
+        ('<b>최애의 책방<em>베타</em></b>', '<b>Bookstore<em>Beta</em></b>'),
+        ('스타의 책장 걸어서 구경하기', 'Walk the stars’ shelves'),
+        ('<b>독서 취향 매칭</b>', '<b>Book Match</b>'),
+        ('나와 취향이 닮은 연예인 찾기', 'Find your reading twin'),
         ('href="/bookstore/"', 'href="/en/bookstore/"'),
         ('href="/match/"', 'href="/en/match/"'),
     ):
