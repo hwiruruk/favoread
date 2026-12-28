@@ -779,8 +779,16 @@ function go(i, instant) {
   bays[i - 1]?.books.forEach(dress);
   label(); dirty = true;
 }
+// 책장 조회(GA): 1초 넘게 머문 책장만, 한 번 방문에 사람당 한 번. 화살표로 지나친 책장은 세지 않는다
+const viewed = new Set(); let dwell = 0, dwellOn = '';
+function seeShelf(full) {
+  if (full === dwellOn) return;                        // 같은 책장 앞에서 쪽만 넘기면 시간을 다시 재지 않는다
+  clearTimeout(dwell); dwellOn = full;
+  if (full && !viewed.has(full)) dwell = setTimeout(() => { viewed.add(full); track('shelf_view', { star: full }); }, 1000);
+}
 function label() {
   const bay = bays[at - 1], win = at === WINDOW;
+  seeShelf(bay?.s.full);
   const pages = win ? 1 : bay ? bay.s.pages.length : DB.table.length, page = bay ? bay.page : stack.page;
   $('sky').hidden = !win; paintSky();
   $('where').textContent = stops[at];
