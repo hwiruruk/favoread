@@ -1557,8 +1557,13 @@ def build_updates_entries(limit=80):
     return entries
 
 def headline_for(entry):
-    """'26-08-01 #카리나, #안효섭 도서 추가 📕'. 이름은 줄이지 않고 전부 적는다."""
-    tags = ', '.join('#' + c for c in sorted(entry['celebs'].keys()))
+    """'26-08-01 #카리나, #안효섭 등 N명 도서 추가 📕'."""
+    celebs = sorted(entry['celebs'].keys())
+    shown = celebs[:2]
+    more = max(0, len(celebs) - len(shown))
+    tags = ', '.join('#' + c for c in shown)
+    if more:
+        return f"{entry['date_short']} {tags} 등 {more}명 도서 추가 📕"
     return f"{entry['date_short']} {tags} 도서 추가 📕"
 
 
@@ -2654,7 +2659,7 @@ def _inject_updates_banner(html_text, entries):
         'text-ink no-underline">\n'
         '    <span class="text-[10px] sm:text-xs tracking-widest uppercase whitespace-nowrap">'
         '📕 NEW</span>\n'
-        '    <span class="flex-1 min-w-0 text-xs sm:text-sm break-words">' + esc(headline) + '</span>\n'
+        '    <span class="flex-1 text-xs sm:text-sm truncate">' + esc(headline) + '</span>\n'
         '    <span class="text-xs sm:text-sm">→</span>\n'
         '  </a>\n'
         '  <!-- updates-banner:end -->'
