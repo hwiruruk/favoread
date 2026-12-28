@@ -1557,13 +1557,8 @@ def build_updates_entries(limit=80):
     return entries
 
 def headline_for(entry):
-    """'26-08-01 #카리나, #안효섭 등 N명 도서 추가 📕'."""
-    celebs = sorted(entry['celebs'].keys())
-    shown = celebs[:2]
-    more = max(0, len(celebs) - len(shown))
-    tags = ', '.join('#' + c for c in shown)
-    if more:
-        return f"{entry['date_short']} {tags} 등 {more}명 도서 추가 📕"
+    """'26-08-01 #카리나, #안효섭 도서 추가 📕'. 이름은 줄이지 않고 전부 적는다."""
+    tags = ', '.join('#' + c for c in sorted(entry['celebs'].keys()))
     return f"{entry['date_short']} {tags} 도서 추가 📕"
 
 
@@ -2573,23 +2568,15 @@ def _write_updates_page(entries):
     """updates.html 생성."""
     if entries:
         items_html = []
-        MAX_TAGS = 30
         for e in entries:
             celeb_names = sorted(e['celebs'].keys())
-            shown_names = celeb_names[:MAX_TAGS]
-            extra = len(celeb_names) - len(shown_names)
             tag_chips = [
                 '<a href="share/' + quote(safe_filename(c), safe='') + '.html" '
                 'class="inline-block px-2 py-0.5 mr-1 mb-1 border-2 border-ink bg-white '
                 'hover:bg-neo-yellow shadow-neo-sm text-xs font-bold font-sans text-ink '
                 'no-underline transition-all hover:-translate-y-0.5">#' + esc(c) + '</a>'
-                for c in shown_names
+                for c in celeb_names
             ]
-            if extra > 0:
-                tag_chips.append(
-                    '<span class="inline-block px-2 py-0.5 mr-1 mb-1 text-xs font-bold '
-                    'font-sans text-muted">외 ' + str(extra) + '명 더…</span>'
-                )
             tags = '\n      '.join(tag_chips)
             new_label = (' · <span class="text-neo-pink-700">새 셀럽 '
                          + str(e['new_celeb_count']) + '명</span>'
@@ -2667,7 +2654,7 @@ def _inject_updates_banner(html_text, entries):
         'text-ink no-underline">\n'
         '    <span class="text-[10px] sm:text-xs tracking-widest uppercase whitespace-nowrap">'
         '📕 NEW</span>\n'
-        '    <span class="flex-1 text-xs sm:text-sm truncate">' + esc(headline) + '</span>\n'
+        '    <span class="flex-1 min-w-0 text-xs sm:text-sm break-words">' + esc(headline) + '</span>\n'
         '    <span class="text-xs sm:text-sm">→</span>\n'
         '  </a>\n'
         '  <!-- updates-banner:end -->'
@@ -6799,9 +6786,7 @@ _v2_lang = 'ko'
 
 def _en_update_item(e):
     names = sorted(e['celebs'].keys(), key=lambda n: (n not in en_celeb_pos, n))
-    chips = ', '.join(en_celeb_link(n) for n in names[:30])
-    if len(names) > 30:
-        chips += ' and ' + str(len(names) - 30) + ' more'
+    chips = ', '.join(en_celeb_link(n) for n in names)
     d = datetime.date.fromisoformat(e['date_iso'])
     return ('  <li><time datetime="' + e['date_iso'] + '"><strong>' + d.strftime('%b %d, %Y').replace(' 0', ' ')
             + '</strong></time> — ' + str(e['celeb_count']) + ' celebrit' + ('y' if e['celeb_count'] == 1 else 'ies')
