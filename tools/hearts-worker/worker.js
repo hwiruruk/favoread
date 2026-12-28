@@ -16,16 +16,11 @@
  *   POST /counts  {"keys":["c:이름","b:책 제목",...]}  → {"counts":{"c:이름":3,...}}
  *   POST /heart   {"key":"c:이름","voter":"<브라우저 id>","on":true}
  *                 → {"key":"c:이름","n":4,"on":true}
- *   GET  /celebs  → {"counts":{"c:이름":3,...}}  하트가 1개 이상인 모든 셀럽 (1분 캐시)
+ *   GET  /celebs  → {"counts":{"c:이름":3,...}}  하트가 1개 이상인 모든 셀럽 (5분마다 다시 계산)
  *   GET  /top?type=c|b&limit=20  → {"items":[{"key":"c:이름","n":12},...]}   (운영자 전용)
- *   GET  /admin/stats            → 합계·일별·순위·최근 기록, 방명록 도장 수  (운영자 전용)
+ *   GET  /admin/stats            → 합계·일별·순위·최근 기록, 방명록 도장 수  (운영자 전용, 10분마다 다시 계산)
  *   GET  /guestbook?who=이름 → {"counts":{"want":3,...},"recent":[{"k":"want","b":"책 제목","t":시각},...]}
  *                 최애의 책방 책장 방명록. 도장은 POST /heart 에 key "s:이름|도장|책 제목"(제목은 비워도 됨)으로 찍는다.
- *   POST /view    {"path":"/share/이름.html"}  → 204   페이지 조회수 한 번 (assets/views.js가 보낸다)
- *   GET  /admin/views?days=30    → 일별 합계·페이지 순위                       (운영자 전용)
- *   POST /search  {"kind":"s","q":"카리나","hits":3}  → 204  사이트 검색창 검색어 (assets/v2/search.js가 보낸다)
- *                 kind "s"=검색(hits는 추천 결과 수), "c"=추천 결과를 누름
- *   GET  /admin/searches?days=30 → 인기 검색어·결과 없는 검색어                (운영자 전용)
  *        운영자 전용은 Authorization: Bearer <ADMIN_KEY> 헤더가 있어야 한다.
  *
  * 키는 셀럽이면 "c:" + 한국어 이름, 책이면 "b:" + 한국어 제목, 그룹이면 "g:" + 그룹 이름이다.
@@ -40,7 +35,8 @@ const MAX_KEY_LEN = 200;
 const RATE_LIMIT = 40;       // IP 하나가 1분에 누를 수 있는 횟수
 const KNOWN_TTL = 3600 * 1000;
 const IP_DAILY_PER_ITEM = 10; // IP 하나가 같은 셀럽·책에 하루 넣을 수 있는 하트 수
-const CELEBS_TTL = 60;        // /celebs 캐시 초
+const CELEBS_TTL = 300;       // /celebs 를 다시 계산하는 간격(초)
+const STATS_TTL = 600;        // /admin/stats 를 다시 계산하는 간격(초)
 // 작가 몰아누르기 차단: IP 하나가 BURST_AUTHORS의 책에 BURST_WINDOW 안에 BURST_LIMIT번
 // 하트나 책방 방명록 도장을 넣으면, 그날(한국 시간)은 그 작가 책에 더 넣을 수 없다.
 const BURST_AUTHORS = ['박노해'];
@@ -76,27 +72,13 @@ export default {
       if (url.pathname === '/guestbook' && request.method === 'GET') {
         return await guestbook(url, env, cors, ctx);
       }
-      if (url.pathname === '/view' && request.method === 'POST') {
-        return await view(request, env, cors, allowed);
-      }
-      if (url.pathname === '/search' && request.method === 'POST') {
-        return await searchLog(request, env, cors, allowed);
-      }
-      if (url.pathname === '/admin/searches' && request.method === 'GET') {
-        await requireAdmin(request, env);
-        return json(await adminSearches(url, env), cors);
-      }
-      if (url.pathname === '/admin/views' && request.method === 'GET') {
-        await requireAdmin(request, env);
-        return json(await adminViews(url, env), cors);
-      }
       if (url.pathname === '/top' && request.method === 'GET') {
         await requireAdmin(request, env);
         return json(await top(url, env), cors);
       }
       if (url.pathname === '/admin/stats' && request.method === 'GET') {
         await requireAdmin(request, env);
-        return json(await adminStats(env), cors);
+        return json(await snapshot(env, 'stats', STATS_TTL, () => adminStats(env)), cors);
       }
       if (url.pathname === '/') {
         return json({ ok: true, service: 'favorbook-hearts' }, cors);
@@ -129,18 +111,22 @@ async function counts(request, env) {
 }
 
 // 메인 카드처럼 셀럽 수백 명의 숫자를 한꺼번에 보여 줄 때 쓴다.
-// 결과를 데이터센터 캐시에 1분 넣어 두어, 방문자가 많아도 D1은 1분에 한 번만 읽는다.
+// 결과 전체를 D1의 snapshots 표 한 줄에 적어 두어, 평소에는 요청당 1행만 읽는다.
+// (데이터센터 캐시는 workers.dev 주소에서 작동하지 않을 수 있어 그것만 믿지 않는다.)
 async function celebs(request, env, cors, ctx) {
   const cache = caches.default;
   const cacheKey = new Request(new URL('/celebs', request.url).toString(), { method: 'GET' });
   let res = await cache.match(cacheKey);
   if (!res) {
-    const { results } = await env.DB
-      .prepare("SELECT item, n FROM counts WHERE item >= 'c:' AND item < 'c;' AND n > 0")
-      .all();
-    const out = {};
-    for (const r of results) out[r.item] = r.n;
-    res = new Response(JSON.stringify({ counts: out }), {
+    const data = await snapshot(env, 'celebs', CELEBS_TTL, async () => {
+      const { results } = await env.DB
+        .prepare("SELECT item, n FROM counts WHERE item >= 'c:' AND item < 'c;' AND n > 0")
+        .all();
+      const out = {};
+      for (const r of results) out[r.item] = r.n;
+      return { counts: out };
+    });
+    res = new Response(JSON.stringify(data), {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'public, max-age=' + CELEBS_TTL,
@@ -150,7 +136,7 @@ async function celebs(request, env, cors, ctx) {
   }
   const h = new Headers(res.headers);
   for (const [k, v] of Object.entries(cors)) h.set(k, v);
-  h.set('Cache-Control', 'public, max-age=30');
+  h.set('Cache-Control', 'public, max-age=' + CELEBS_TTL);
   return new Response(res.body, { status: 200, headers: h });
 }
 
@@ -198,6 +184,30 @@ async function heart(request, env) {
     .bind(key)
     .first();
   return { key, n: row ? row.n : 0, on };
+}
+
+// 무거운 조회 결과를 한 줄로 저장해 두고 ttl초 동안 그대로 돌려준다.
+// snapshots 표가 아직 없으면 저장 없이 매번 계산한다 (schema.sql 참고).
+async function snapshot(env, key, ttl, compute) {
+  const now = Date.now();
+  try {
+    const row = await env.DB.prepare('SELECT body, updated FROM snapshots WHERE key = ?1').bind(key).first();
+    if (row && now - row.updated < ttl * 1000) return JSON.parse(row.body);
+  } catch (e) {
+    console.error(e);
+    return compute();
+  }
+  const data = await compute();
+  try {
+    await env.DB
+      .prepare('INSERT INTO snapshots (key, body, updated) VALUES (?1, ?2, ?3) '
+             + 'ON CONFLICT(key) DO UPDATE SET body = ?2, updated = ?3')
+      .bind(key, JSON.stringify(data), now)
+      .run();
+  } catch (e) {
+    console.error(e);
+  }
+  return data;
 }
 
 // 책방 방명록. 이름도 글도 받지 않고 정해진 도장만 센다. 누가 찍었는지는 돌려주지 않는다.
@@ -315,125 +325,6 @@ function stampStats(rows, time, recent) {
     kinds,
     celebs: [...celebs.values()].sort((a, b) => b.n - a.n).slice(0, 100),
     recent: recent.map(r => ({ ...parseStamp(r.item), t: r.created })),
-  };
-}
-
-// ── 조회수 ─────────────────────────────────────────────────────────
-// 광고 차단기에 가려지는 GA와 달리 우리 서버에 직접 쌓는다. 페이지 주소·날짜별로
-// 횟수만 세고 방문자 id·IP는 저장하지 않는다. 같은 탭에서 같은 페이지를 새로고침해도
-// 한 번만 세는 일은 assets/views.js가 하고, 서버는 봇과 남의 사이트에서 온 요청만 거른다.
-
-const BOT_RE = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|node-fetch|axios|go-http|java\/|httpclient|facebookexternalhit|embedly|yeti|kakaotalk-scrap|yandex|baidu|ahrefs|semrush|mj12|bytespider|perplexity/i;
-// 네이버·카카오톡·구글 앱의 인앱 브라우저는 실제 방문자이므로 일부러 막지 않는다.
-
-async function view(request, env, cors, allowed) {
-  // 브라우저가 보내는 Origin이 허용 목록에 있어야 센다 (남의 사이트·스크립트 요청 제외)
-  const ua = request.headers.get('User-Agent') || '';
-  const ip = request.headers.get('CF-Connecting-IP') || '';
-  if (!allowed || !ua || BOT_RE.test(ua) || !rateOk('view|' + ip)) {
-    return new Response(null, { status: 204, headers: cors });
-  }
-  const body = await readJson(request);
-  const path = normalizePath(body.path);
-  if (path) {
-    const day = Math.floor((Date.now() + KST) / DAY);
-    await env.DB
-      .prepare('INSERT INTO views (path, day, n) VALUES (?1, ?2, 1) '
-             + 'ON CONFLICT(path, day) DO UPDATE SET n = n + 1')
-      .bind(path, day)
-      .run();
-  }
-  return new Response(null, { status: 204, headers: cors });
-}
-
-// /index.html 과 / 를 같은 주소로 합치고, 검색어·해시는 버린다. 이상한 문자열은 거른다.
-function normalizePath(p) {
-  if (typeof p !== 'string' || p.length > 300) return '';
-  let path = p.split('#')[0].split('?')[0];
-  if (path[0] !== '/') return '';
-  try { path = decodeURIComponent(path); } catch { return ''; }
-  path = path.replace(/\/index\.html$/, '/');
-  if (!/^\/[^\s<>"'\\]*$/.test(path)) return '';
-  return path;
-}
-
-// ── 사이트 검색어 ──────────────────────────────────────────────────
-// 검색창에 입력을 멈춘 뒤의 검색어를 날짜별로 센다. 방문자 id·IP는 저장하지 않는다.
-// zero는 추천 결과가 하나도 없었던 횟수 — 사람들이 찾는데 사이트에 없는 셀럽·책이다.
-
-const MAX_Q = 40;
-
-function normalizeQuery(q) {
-  if (typeof q !== 'string') return '';
-  const t = q.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (t.length < 2 || t.length > MAX_Q) return '';
-  if (/https?:|www\.|@/.test(t)) return '';   // 주소·이메일처럼 보이는 입력은 저장하지 않는다
-  return t;
-}
-
-async function searchLog(request, env, cors, allowed) {
-  const ua = request.headers.get('User-Agent') || '';
-  const ip = request.headers.get('CF-Connecting-IP') || '';
-  const done = () => new Response(null, { status: 204, headers: cors });
-  if (!allowed || !ua || BOT_RE.test(ua) || !rateOk('search|' + ip)) return done();
-  const body = await readJson(request);
-  const q = normalizeQuery(body.q);
-  if (!q) return done();
-  const day = Math.floor((Date.now() + KST) / DAY);
-  if (body.kind === 'c') {
-    await env.DB
-      .prepare('INSERT INTO searches (q, day, n, zero, clicks) VALUES (?1, ?2, 0, 0, 1) '
-             + 'ON CONFLICT(q, day) DO UPDATE SET clicks = clicks + 1')
-      .bind(q, day).run();
-  } else {
-    const zero = Number(body.hits) === 0 ? 1 : 0;
-    await env.DB
-      .prepare('INSERT INTO searches (q, day, n, zero, clicks) VALUES (?1, ?2, 1, ?3, 0) '
-             + 'ON CONFLICT(q, day) DO UPDATE SET n = n + 1, zero = zero + ?3')
-      .bind(q, day, zero).run();
-  }
-  return done();
-}
-
-async function adminSearches(url, env) {
-  const days = Math.min(Math.max(parseInt(url.searchParams.get('days'), 10) || 30, 1), 90);
-  const since = Math.floor((Date.now() + KST) / DAY) - days + 1;
-  const [top, none, total] = await env.DB.batch([
-    env.DB.prepare('SELECT q, SUM(n) AS n, SUM(zero) AS zero, SUM(clicks) AS clicks FROM searches '
-                 + 'WHERE day >= ?1 GROUP BY q HAVING SUM(n) > 0 ORDER BY n DESC, q LIMIT 100').bind(since),
-    env.DB.prepare('SELECT q, SUM(n) AS n, SUM(zero) AS zero, SUM(clicks) AS clicks FROM searches '
-                 + 'WHERE day >= ?1 GROUP BY q HAVING SUM(zero) > 0 ORDER BY zero DESC, q LIMIT 100').bind(since),
-    env.DB.prepare('SELECT SUM(n) AS n, SUM(zero) AS zero, SUM(clicks) AS clicks FROM searches WHERE day >= ?1').bind(since),
-  ]);
-  const row = r => ({ q: r.q, n: r.n, zero: r.zero, clicks: r.clicks });
-  const t = total.results[0] || {};
-  return {
-    days,
-    total: t.n || 0, zero: t.zero || 0, clicks: t.clicks || 0,
-    top: top.results.map(row),
-    none: none.results.map(row),
-  };
-}
-
-async function adminViews(url, env) {
-  const days = Math.min(Math.max(parseInt(url.searchParams.get('days'), 10) || 30, 1), 90);
-  const today = Math.floor((Date.now() + KST) / DAY);
-  const since = today - days + 1;
-  const [daily, top, total] = await env.DB.batch([
-    env.DB.prepare('SELECT day, SUM(n) AS n FROM views WHERE day >= ?1 GROUP BY day ORDER BY day').bind(since),
-    env.DB.prepare('SELECT path, SUM(n) AS n FROM views WHERE day >= ?1 GROUP BY path ORDER BY n DESC LIMIT 100').bind(since),
-    env.DB.prepare('SELECT SUM(n) AS n FROM views WHERE day >= ?1').bind(since),
-  ]);
-  const byDay = new Map(daily.results.map(r => [Number(r.day), r.n]));
-  const out = [];
-  for (let d = since; d <= today; d++) {
-    out.push({ date: new Date(d * DAY).toISOString().slice(0, 10), n: byDay.get(d) || 0 });
-  }
-  return {
-    days,
-    total: total.results[0].n || 0,
-    daily: out,
-    pages: top.results.map(r => ({ path: r.path, n: r.n })),
   };
 }
 

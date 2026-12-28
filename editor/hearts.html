@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>하트·조회수 통계 · Favorbook</title>
+<title>하트 통계 · Favorbook</title>
 <link rel="icon" href="../favicon.svg">
 <style>
   :root {
     --bg: #fbfaf6; --panel: #fff; --ink: #000; --muted: #666;
-    --pink: #fbcfe8; --heart: #e11d48; --view: #2563eb; --sky: #bfdbfe; --yellow: #ffe14d; --mint: #a7f3d0;
+    --pink: #fbcfe8; --heart: #e11d48; --yellow: #ffe14d; --mint: #a7f3d0;
   }
   * { box-sizing: border-box; }
   body {
@@ -50,10 +50,7 @@
   .chart { display: flex; align-items: flex-end; gap: 3px; height: 140px; padding-top: 16px; }
   .bar { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
   .bar i { display: block; background: var(--heart); min-height: 1px; }
-  .bar i.v { background: var(--view); }
   .bar.zero i { background: #ddd; }
-  .tile.vw { background: var(--sky); }
-  .tile.sq { background: var(--mint); }
   .bar span { position: absolute; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
   .bar .n { top: auto; }
   @media (max-width: 600px) { .bar .n { display: none; } }
@@ -76,7 +73,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>❤️ 하트·조회수 통계</h1>
+  <h1>❤️ 하트 통계</h1>
   <p class="sub">운영자 전용 페이지입니다. 하트 서버의 ADMIN_KEY 비밀번호가 있어야 볼 수 있어요. · <a href="./">편집기로</a></p>
 
   <section id="login" class="box">
@@ -101,11 +98,6 @@
       <div class="tile"><div class="k">최근 7일</div><div class="v" id="tWeek">-</div></div>
       <div class="tile"><div class="k">누른 사람(브라우저)</div><div class="v" id="tVoters">-</div></div>
       <div class="tile"><div class="k">하트 받은 셀럽·책</div><div class="v" id="tItems">-</div></div>
-      <div class="tile vw"><div class="k">오늘 조회수</div><div class="v" id="vToday">-</div></div>
-      <div class="tile vw"><div class="k">최근 7일 조회수</div><div class="v" id="vWeek">-</div></div>
-      <div class="tile vw"><div class="k">최근 30일 조회수</div><div class="v" id="vTotal">-</div></div>
-      <div class="tile sq"><div class="k">최근 30일 사이트 검색</div><div class="v" id="sTotal">-</div></div>
-      <div class="tile sq"><div class="k">결과 없는 검색</div><div class="v" id="sZero">-</div></div>
       <div class="tile"><div class="k">방명록 도장</div><div class="v" id="gTotal">-</div></div>
       <div class="tile"><div class="k">최근 7일 도장</div><div class="v" id="gWeek">-</div></div>
     </div>
@@ -117,20 +109,10 @@
     </div>
 
     <div class="box">
-      <h2>최근 30일 일별 조회수</h2>
-      <div id="vChart" class="chart"></div>
-      <div class="axis"><span id="vAxisFrom"></span><span id="vAxisTo"></span></div>
-      <p id="vMsg" class="msg"></p>
-    </div>
-
-    <div class="box">
       <div class="tabs">
         <button class="btn sel" type="button" data-tab="celebs">셀럽 순위</button>
         <button class="btn" type="button" data-tab="books">책 순위</button>
         <button class="btn" type="button" data-tab="recent">최근 기록</button>
-        <button class="btn" type="button" data-tab="pages">인기 페이지(조회수)</button>
-        <button class="btn" type="button" data-tab="queries">인기 검색어</button>
-        <button class="btn" type="button" data-tab="noresult">결과 없는 검색어</button>
         <button class="btn" type="button" data-tab="stamps">방명록 도장</button>
       </div>
       <div id="tabBody"></div>
@@ -139,8 +121,7 @@
     <p class="foot">
       하트를 취소하면 기록에서 빠지므로, 일별·최근 기록은 지금까지 남아 있는 하트 기준입니다.
       누른 사람은 브라우저 단위로 세며, 누가 눌렀는지는 서버에도 남지 않습니다.
-      검색어는 사이트 검색창에서 입력을 멈춘 뒤 한 번씩만 기록하고, 방문자 정보는 남기지 않습니다.
-      조회수는 자체 집계라 GA와 수치가 다를 수 있습니다(봇·같은 탭 새로고침 제외, 한국 시간 기준).
+      통계는 10분마다 다시 계산합니다.
       <span id="genAt"></span>
     </p>
   </section>
@@ -156,8 +137,6 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var data = null;
-  var views = null;
-  var searches = null;
   var tab = 'celebs';
   // 최애의 책방 방명록 도장 — bookstore/store.js 의 STAMPS 와 같은 순서
   var STAMPS = [['want', '💛', '읽고 싶어요'], ['read', '📖', '저도 읽었어요'], ['ask', '👀', '궁금해요'], ['love', '👏', '취향이 좋아요']];
@@ -206,33 +185,11 @@
       });
   }
 
-  // 조회수는 실패해도 하트 통계를 막지 않는다 (서버에 아직 배포 전이거나 views 테이블이 없을 수 있다)
-  function fetchViews(key) {
-    return fetch(API + '/admin/views?days=30', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error(r.status === 404 ? 'notdeployed' : 'http' + r.status);
-        return r.json();
-      })
-      .catch(function (e) { return { error: e.message || 'error' }; });
-  }
-
-  // 사이트 검색창에서 입력한 검색어 (서버·표가 없어도 하트·조회수 통계를 막지 않는다)
-  function fetchSearches(key) {
-    return fetch(API + '/admin/searches?days=30', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error(r.status === 404 ? 'notdeployed' : 'http' + r.status);
-        return r.json();
-      })
-      .catch(function (e) { return { error: e.message || 'error' }; });
-  }
-
   function show(key, remember) {
     $('loginMsg').className = 'msg';
     $('loginMsg').textContent = '불러오는 중…';
-    return Promise.all([fetchStats(key), fetchViews(key), fetchSearches(key)]).then(function (res) {
-      data = res[0];
-      views = res[1];
-      searches = res[2];
+    return fetchStats(key).then(function (res) {
+      data = res;
       if (remember !== undefined) save(key, remember);
       $('login').classList.add('hidden');
       $('stats').classList.remove('hidden');
@@ -253,12 +210,7 @@
     $('tItems').textContent = fmt(data.items);
     $('genAt').textContent = '(' + new Date(data.generated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' 기준)';
 
-    drawChart('chart', 'axisFrom', 'axisTo', data.days || [], '개', false);
-    renderViews();
-    var sok = searches && !searches.error;
-    $('sTotal').textContent = sok ? fmt(searches.total) : '-';
-    $('sZero').textContent = sok ? fmt(searches.zero) + (searches.total ? ' (' + Math.round(searches.zero / searches.total * 100) + '%)' : '') : '-';
-
+    drawChart('chart', 'axisFrom', 'axisTo', data.days || [], '개');
     $('gTotal').textContent = data.stamps ? fmt(data.stamps.total) : '-';
     $('gWeek').textContent = data.stamps ? fmt(data.stamps.week) : '-';
 
@@ -291,38 +243,17 @@
       + '</tbody></table></div>';
   }
 
-  // 막대 그래프 하나를 그린다. 하트(빨강)와 조회수(파랑)가 같은 모양을 쓴다.
-  function drawChart(chartId, fromId, toId, days, unit, isView) {
+  // 일별 하트 막대 그래프
+  function drawChart(chartId, fromId, toId, days, unit) {
     var max = Math.max.apply(null, days.map(function (x) { return x.n; }).concat([1]));
     $(chartId).innerHTML = days.map(function (x) {
       var h = Math.round(x.n / max * 100);
       return '<div class="bar' + (x.n ? '' : ' zero') + '" title="' + x.date + ' · ' + fmt(x.n) + unit + '">'
         + (x.n ? '<span class="n" style="bottom:calc(' + h + '% + 2px)">' + fmt(x.n) + '</span>' : '')
-        + '<i' + (isView ? ' class="v"' : '') + ' style="height:' + h + '%"></i></div>';
+        + '<i style="height:' + h + '%"></i></div>';
     }).join('');
     $(fromId).textContent = days.length ? days[0].date.slice(5).replace('-', '/') : '';
     $(toId).textContent = days.length ? '오늘 ' + days[days.length - 1].date.slice(5).replace('-', '/') : '';
-  }
-
-  function renderViews() {
-    var ok = views && !views.error;
-    var days = ok ? (views.daily || []) : [];
-    var last = days.length ? days[days.length - 1].n : 0;
-    var week = days.slice(-7).reduce(function (a, x) { return a + x.n; }, 0);
-    $('vToday').textContent = ok ? fmt(last) : '-';
-    $('vWeek').textContent = ok ? fmt(week) : '-';
-    $('vTotal').textContent = ok ? fmt(views.total) : '-';
-    drawChart('vChart', 'vAxisFrom', 'vAxisTo', days, '회', true);
-    var msg = $('vMsg');
-    msg.className = 'msg';
-    if (!ok) {
-      msg.className = 'msg err';
-      msg.textContent = views && views.error === 'notdeployed'
-        ? '조회수 서버가 아직 배포되지 않았어요. 새 worker.js를 배포해 주세요.'
-        : '조회수를 불러오지 못했어요. D1에 views 테이블을 만들었는지 확인해 주세요. (' + (views && views.error) + ')';
-    } else if (!views.total) {
-      msg.textContent = '아직 집계된 조회수가 없어요. 사이트를 다시 생성해 views.js가 페이지에 들어가면 쌓이기 시작해요.';
-    }
   }
 
   function renderTab() {
@@ -330,36 +261,8 @@
       b.classList.toggle('sel', b.getAttribute('data-tab') === tab);
     });
     var html;
-    if (tab === 'queries' || tab === 'noresult') {
-      var sok = searches && !searches.error;
-      var rows2 = sok ? (tab === 'queries' ? searches.top : searches.none) || [] : [];
-      if (!sok) {
-        html = '<p class="empty" style="color:#e11d48;font-weight:700">' + (searches && searches.error === 'notdeployed'
-          ? '검색어 서버가 아직 배포되지 않았어요. 새 worker.js를 배포해 주세요.'
-          : '검색어를 불러오지 못했어요. D1에 searches 테이블을 만들었는지 확인해 주세요. (' + (searches && searches.error) + ')') + '</p>';
-      } else if (!rows2.length) {
-        html = '<p class="empty">' + (tab === 'queries' ? '아직 기록된 검색어가 없어요.' : '결과 없이 끝난 검색어가 아직 없어요.') + '</p>';
-      } else {
-        html = '<table><thead><tr><th>#</th><th>검색어 (최근 30일)</th><th class="num">검색</th><th class="num">결과 없음</th><th class="num">결과 클릭</th></tr></thead><tbody>'
-          + rows2.map(function (r, i) {
-              return '<tr><td class="rank">' + (i + 1) + '</td><td>' + esc(r.q) + '</td><td class="num">' + fmt(r.n)
-                + '</td><td class="num">' + fmt(r.zero) + '</td><td class="num">' + fmt(r.clicks) + '</td></tr>';
-            }).join('')
-          + '</tbody></table>'
-          + (tab === 'noresult' ? '<p class="foot" style="margin-top:10px">사람들이 찾았는데 사이트에 결과가 없던 검색어예요. 자주 나오는 셀럽·책은 추가를 검토해 보세요.</p>' : '');
-      }
-    } else if (tab === 'stamps') {
+    if (tab === 'stamps') {
       html = stampsHtml(data.stamps);
-    } else if (tab === 'pages') {
-      var ps = views && !views.error ? (views.pages || []) : [];
-      html = ps.length
-        ? '<table><thead><tr><th>#</th><th>페이지 (최근 30일)</th><th class="num">조회수</th></tr></thead><tbody>'
-          + ps.map(function (r, i) {
-              return '<tr><td class="rank">' + (i + 1) + '</td><td><a href="..' + esc(encodeURI(r.path)) + '" target="_blank" rel="noopener">'
-                + esc(r.path) + '</a></td><td class="num">' + fmt(r.n) + '</td></tr>';
-            }).join('')
-          + '</tbody></table>'
-        : '<p class="empty">아직 집계된 페이지 조회수가 없어요.</p>';
     } else if (tab === 'recent') {
       var rows = data.recent || [];
       html = rows.length

@@ -151,14 +151,26 @@
     });
   }
 
-  // 모든 셀럽의 하트 수. 서버와 브라우저에서 잠깐 캐시되므로 방문자가 많아도 가볍다.
+  // 모든 셀럽의 하트 수. 받은 것은 브라우저에 5분 넣어 두고 페이지를 옮겨도 다시 묻지 않는다.
+  var CELEBS_STORE = 'favorbook-celebs';
+  var CELEBS_KEEP = 5 * 60 * 1000;
+  function fetchCelebs() {
+    try {
+      var saved = JSON.parse(load(CELEBS_STORE) || 'null');
+      if (saved && Date.now() - saved.t < CELEBS_KEEP) return Promise.resolve(saved.d);
+    } catch (e) {}
+    return fetch(API + '/celebs').then(function (r) {
+      if (!r.ok) throw new Error('hearts ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      save(CELEBS_STORE, JSON.stringify({ t: Date.now(), d: d }));
+      return d;
+    });
+  }
   var celebsLoaded = null;
   function loadCelebs() {
     if (!celebsLoaded) {
-      celebsLoaded = fetch(API + '/celebs').then(function (r) {
-        if (!r.ok) throw new Error('hearts ' + r.status);
-        return r.json();
-      }).then(function (d) {
+      celebsLoaded = fetchCelebs().then(function (d) {
         var c = d.counts || {};
         Object.keys(c).forEach(function (k) { if (!pending[k]) counts[k] = c[k]; });
         return true;

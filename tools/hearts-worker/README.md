@@ -77,11 +77,9 @@ CREATE INDEX IF NOT EXISTS hearts_item_ip ON hearts (item, ip, created);
    - 이름 `ADMIN_KEY`, 값은 남이 짐작할 수 없는 긴 비밀번호 (20자 이상 권장)
 2. 새 [`worker.js`](./worker.js)를 **Edit code**에 다시 붙여 넣고 **Deploy**
 3. https://favorbook.co.kr/editor/hearts.html 을 열고 그 비밀번호를 넣기
-   (편집기 위쪽의 **❤️ 하트·조회수 통계** 버튼으로도 갈 수 있습니다)
+   (편집기 위쪽의 **❤️ 하트 통계** 버튼으로도 갈 수 있습니다)
 
-전체 하트 수, 오늘·최근 7일 하트, 최근 30일 그래프, 셀럽·책 순위(각 100위), 최근 하트 100건을 보여 줍니다.
-아래쪽에는 자체 집계한 오늘·7일·30일 조회수, 30일 조회수 그래프, 인기 페이지 순위(조회수 탭)도 같이 나옵니다. 조회수 서버를 아직 배포하지 않았으면 그 부분만 안내 문구가 뜨고 하트 통계는 그대로 보입니다.
-누가 눌렀는지는 서버에도 남지 않으므로 통계에도 나오지 않습니다.
+전체 하트 수, 오늘·최근 7일 하트, 최근 30일 그래프, 셀럽·책 순위(각 100위), 최근 하트 100건을 보여 줍니다.누가 눌렀는지는 서버에도 남지 않으므로 통계에도 나오지 않습니다.
 
 `ADMIN_KEY`가 없으면 통계 주소(`/admin/stats`, `/top`)는 꺼져 있습니다.
 API로 직접 부를 때는 `Authorization: Bearer <ADMIN_KEY>` 헤더를 붙입니다.
@@ -105,70 +103,18 @@ SELECT item, n FROM counts ORDER BY n DESC LIMIT 30;
 
 읽은 책이 많은 셀럽과 검색 인기 셀럽에 더 몰아서 넣고 싶으면 [`seed-500.sql`](./seed-500.sql)을 씁니다. `data.json`의 셀럽별 책 권수에 비례해 500개를 나누되, 서치콘솔 인기 검색어에 나온 8명은 3배 가중합니다(책이 적은 셀럽은 0~1개). 위 `seed.sql`과 따로 더해지며, 같은 방식으로 한 번만 실행하고 되돌릴 때는 파일 안의 `UPDATE` 문을 씁니다.
 
-## 페이지 조회수 (GA를 거치지 않는 자체 집계)
+## D1 읽기 줄이기
 
-모든 공개 페이지가 [`assets/views.js`](../../assets/views.js)를 불러와 열릴 때 Worker의 `POST /view`로 한 번 알립니다.
-광고 차단기에 덜 가려지고, 서버에는 **페이지 주소·날짜별 횟수만** 남습니다(방문자 id·IP는 저장하지 않음).
-
-1. D1 **Console**에서 [`schema.sql`](./schema.sql)의 `CREATE TABLE IF NOT EXISTS views ...` 문을 실행
-2. 새 [`worker.js`](./worker.js)를 **Edit code**에 붙여 넣고 **Deploy** (바인딩·변수는 그대로)
-3. 사이트를 다시 생성하면(update-sitemap 워크플로) 각 페이지 `<head>`에 `views.js`가 들어갑니다
-
-세는 기준
-
-- 같은 탭에서 같은 페이지를 새로고침하거나 다시 열어도 한 번만 셉니다(브라우저 sessionStorage).
-- 서버는 User-Agent에 봇·크롤러·미리보기 표시가 있는 요청, 허용 출처(`ALLOWED_ORIGIN`)가 아닌 요청, IP당 1분 40회 초과를 세지 않습니다.
-- 주소는 `/index.html`을 `/`로 합치고 `?검색어`·`#해시`는 버립니다. 날짜는 한국 시간 기준입니다.
-- 한국어·영문 페이지는 주소가 다르므로 따로 셉니다.
-
-보기 (운영자 전용, `ADMIN_KEY` 필요)
-
-```bash
-curl -H "Authorization: Bearer <ADMIN_KEY>" "https://favorbook-hearts.<계정>.workers.dev/admin/views?days=30"
-```
-
-최근 N일(최대 90) 일별 합계와 페이지 순위 100개가 나옵니다. D1 Console에서 바로 보려면:
+- `/celebs`는 결과 전체를 `snapshots` 표 한 줄에 저장해 두고 5분마다만 다시 계산합니다. `/admin/stats`는 10분입니다.
+- 브라우저도 `/celebs` 결과를 5분 동안 다시 묻지 않습니다.
+- 켜는 방법: D1 **Console**에서 아래 두 문장을 하나씩 실행하고, 새 [`worker.js`](./worker.js)를 **Edit code**에 붙여 넣어 **Deploy**합니다.
 
 ```sql
-SELECT path, SUM(n) AS n FROM views GROUP BY path ORDER BY n DESC LIMIT 30;
+CREATE TABLE IF NOT EXISTS snapshots (key TEXT PRIMARY KEY, body TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS hearts_created ON hearts (created);
 ```
 
-GA 수치와는 완전히 같지 않습니다. 이 집계는 차단기에 덜 가려지는 대신 JS가 꺼진 방문은 못 세고, 봇 판별 기준도 다릅니다.
-한쪽을 기준으로 정해 추세를 보세요.
-
-## 사이트 검색어 (검색창 기록)
-
-사이트 검색창에서 입력한 검색어를 Worker의 `POST /search`로 보내 날짜별 횟수로 쌓습니다.
-검색창이 두 종류라 기록하는 파일도 둘입니다.
-
-- 메인 한국어·영문 페이지: 입력할 때마다 목록을 바로 걸러 주는 자체 검색창이라 [`assets/views.js`](../../assets/views.js)가 입력창(`#search-input`, `#en-search-input`)에 붙어 기록합니다.
-  걸러진 결과 문구가 `결과 없음`·`No results`이면 결과 없는 검색으로 셉니다. 책 칩을 눌러 자동으로 채워지는 검색은 사람이 친 말이 아니므로 세지 않습니다.
-- 그 밖의 페이지(셀럽·그룹·작가·영문 등 약 2,700개): [`assets/v2/search.js`](../../assets/v2/search.js)가 기록합니다.
-
-메인 검색창의 HTML 구조(입력창·결과 문구 id)를 바꾸면 `views.js`의 `MAIN_SEARCH` 설정도 함께 고쳐야 합니다.
-구글·네이버에서 들어온 검색어는 서치 콘솔·서치어드바이저에서 따로 보고, 여기서는 **우리 사이트 안에서 찾은 말**만 봅니다.
-
-1. D1 **Console**에서 [`schema.sql`](./schema.sql)의 `CREATE TABLE IF NOT EXISTS searches ...` 문을 실행
-2. 새 [`worker.js`](./worker.js)를 **Edit code**에 붙여 넣고 **Deploy**
-3. 검색창 스크립트는 모든 페이지가 같은 파일을 불러오므로 병합만 하면 적용됩니다(페이지를 다시 만들 필요 없음).
-   브라우저 캐시 때문에 방문자에게는 하루쯤 걸릴 수 있습니다.
-
-세는 기준
-
-- 글자를 칠 때마다가 아니라 입력을 1.2초 멈춘 뒤 한 번만 기록합니다. 같은 검색어를 이어서 다시 치면 세지 않습니다.
-- 2글자 미만, 40자 초과, 주소·이메일처럼 보이는 입력은 저장하지 않습니다. 영문은 소문자로 합칩니다.
-- 칸마다 검색 횟수, 추천 결과가 하나도 없었던 횟수, 추천 결과를 누른 횟수를 셉니다.
-- 방문자 id·IP는 보내지도 저장하지도 않습니다. 봇·허용 출처가 아닌 요청은 세지 않습니다.
-
-보기: 하트·조회수 통계 화면의 **인기 검색어**, **결과 없는 검색어** 탭. 결과 없는 검색어는 사람들이 찾는데 사이트에 없는 셀럽·책이라 추가할 후보를 고르는 데 씁니다.
-
-```bash
-curl -H "Authorization: Bearer <ADMIN_KEY>" "https://favorbook-hearts.<계정>.workers.dev/admin/searches?days=30"
-```
-
-```sql
-SELECT q, SUM(n) AS n, SUM(zero) AS zero FROM searches GROUP BY q ORDER BY n DESC LIMIT 30;
-```
+- 예전의 조회수·검색어 수집은 없앴습니다. 쌓인 기록도 지우려면 `DROP TABLE views;`, `DROP TABLE searches;`를 하나씩 실행합니다.
 
 ## 최애의 책방 방명록 (도장)
 
@@ -186,4 +132,4 @@ SELECT item, n FROM counts WHERE item LIKE 's:%' AND n > 0 ORDER BY n DESC LIMIT
 ## 무료 한도
 
 D1 무료 플랜은 하루 쓰기 10만 건, 읽기 500만 행입니다. 하트 한 번에 쓰기 2건이라
-하루 수만 번 눌려도 충분합니다. 조회수는 한 번에 쓰기 1건이라 하루 약 10만 페이지뷰까지 무료로 셉니다.
+하루 수만 번 눌려도 충분합니다.
