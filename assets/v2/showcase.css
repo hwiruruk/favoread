@@ -1,43 +1,47 @@
-/* 홈 첫 화면 슬라이드: 1 최애의 책방(쇼윈도), 2 독서 취향 매칭. 위의 카드 탭이나 옆으로 밀어 넘긴다.
+/* 홈 첫 화면 슬라이드: 1 최애의 책방(쇼윈도), 2 독서 취향 매칭. 아래 점이나 옆으로 밀어 넘긴다.
    쇼윈도 앞은 <section id="showcase" data-season="..."> 값에 따라 눈·꽃잎·잎·낙엽으로 바뀐다. */
 #showcase { margin: 0 calc(50% - 50vw); }
 #showcase .lane { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; outline-offset: -3px; }
 #showcase .lane::-webkit-scrollbar { display: none; }
 #showcase .slide { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; display: grid; padding: 8px 16px 0; overflow: hidden; }
 #showcase a { text-decoration: none; }
-#showcase em { font: 700 12px/20px var(--sans); background: var(--yellow); color: #111; border-radius: 99px; padding: 0 8px; white-space: nowrap; }
+#showcase em { font: 700 13px/22px var(--sans); background: var(--yellow); color: #111; border-radius: 99px; padding: 0 10px; white-space: nowrap; }
 
 /* 책방 */
-#showcase .shop { --pen: #2a2925; --wall: #fbfaf6; --in: #efece2; position: relative; display: flex; flex-direction: column; width: 100%; max-width: 760px; margin: 0 auto; color: #111; border-bottom: 2px solid var(--pen); padding: 0 clamp(6px, 2vw, 26px); z-index: 0; }
-#showcase .awn { display: flex; height: 28px; margin: 0 calc(clamp(6px, 2vw, 26px) * -1); position: relative; z-index: 2; filter: drop-shadow(0 6px 4px rgb(0 0 0 / .16)); }
+#showcase .shop { --pen: #2a2925; --wall: #fbfaf6; --in: #efece2; position: relative; display: block; width: 100%; max-width: 760px; margin: 0 auto; color: #111; border-bottom: 2px solid var(--pen); padding: 0 clamp(6px, 2vw, 26px); z-index: 0; }
+#showcase .sign { display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; border: 1.5px solid var(--pen); border-bottom: 0; font: 700 clamp(23px, 3.6vw, 36px)/1 var(--serif); padding: clamp(14px, 1.8vw, 20px) 8px; }
+#showcase .sign u { width: .42em; height: .42em; border-radius: 50%; background: var(--yellow); border: 1.5px solid var(--pen); }
+#showcase .awn { display: flex; height: clamp(44px, 5.4vw, 62px); margin: 0 calc(clamp(6px, 2vw, 26px) * -1); position: relative; z-index: 2; filter: drop-shadow(0 9px 6px rgb(0 0 0 / .16)); }
 #showcase .awn b { flex: 1; background: #fff; border: 1.5px solid var(--pen); border-left-width: 0; border-radius: 0 0 99px 99px; }
 #showcase .awn b:first-child { border-left-width: 1.5px; }
 #showcase .awn b:nth-child(odd) { background: var(--yellow); }
-#showcase .front { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(96px, 15%, 120px); gap: clamp(10px, 2vw, 20px); background: var(--wall); border: 1.5px solid var(--pen); border-width: 0 1.5px; margin-top: -10px; padding: 22px clamp(10px, 2vw, 20px) 0; }
-#showcase .win { position: relative; display: flex; flex-direction: column; justify-content: flex-end; background: var(--in); border: 1.5px solid var(--pen); box-shadow: 0 0 0 4px #fff, 0 0 0 5.5px var(--pen); padding: 16px 14px 0; }
-#showcase .win s { position: absolute; top: 0; left: 25%; width: 1.5px; height: 4px; background: var(--pen); }
+#showcase .front { display: grid; grid-template-columns: minmax(0, 1fr) clamp(120px, 19%, 160px); gap: clamp(10px, 2vw, 20px); background: var(--wall); border: 1.5px solid var(--pen); border-width: 0 1.5px; margin-top: -12px; padding: clamp(26px, 3vw, 34px) clamp(10px, 2vw, 20px) 0; }
+#showcase .win { position: relative; display: block; background: var(--in); border: 1.5px solid var(--pen); box-shadow: 0 0 0 6px #fff, 0 0 0 7.5px var(--pen); padding: 34px 14px 0; }
+#showcase .win s { position: absolute; top: 0; left: 25%; width: 1.5px; height: 12px; background: var(--pen); }
 #showcase .win s + s { left: 75%; }
-#showcase .win s::after { content: ""; position: absolute; top: 4px; left: -14px; width: 30px; height: 9px; background: var(--yellow); clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%); }
-#showcase .row { display: flex; justify-content: space-evenly; align-items: flex-end; gap: clamp(5px, 1vw, 12px); border-bottom: 6px solid #fff; box-shadow: 0 1.5px 0 var(--pen), inset 0 -1.5px 0 var(--pen); margin: 0 -14px; padding: 0 14px 1px; }
-#showcase .cv { display: block; flex: 1; max-width: 60px; aspect-ratio: 138 / 200; background: url(/bookstore/storefront.webp) calc(var(--n) * 100% / 13) 0 / 1400% 100%; box-shadow: 0 0 0 1px rgb(0 0 0 / .18), 3px 0 5px rgb(0 0 0 / .16); transition: transform .35s cubic-bezier(.2, .9, .3, 1.3); }
-#showcase .door { display: block; align-self: end; height: 100%; border: 1.5px solid var(--pen); border-bottom: 0; background: #fff; padding: 8px 8px 0; position: relative; transform-origin: right; transition: transform .6s; }
-#showcase .pane { display: block; height: 100%; border: 1.5px solid var(--pen); border-bottom: 0; background: var(--in); position: relative; }
-#showcase .pane q { quotes: none; position: absolute; left: 50%; top: 34%; transform: translateX(-50%) rotate(-3deg); background: var(--yellow); border: 1.5px solid var(--pen); font: 700 13px/1 var(--serif); padding: 7px 9px; white-space: nowrap; }
-#showcase .door small { position: absolute; left: 4px; bottom: 12%; width: 6px; height: 22px; border: 1.5px solid var(--pen); border-radius: 9px; background: var(--yellow); }
-#showcase .base { position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--wall); border: 1.5px solid var(--pen); border-width: 1.5px 1.5px 0; padding: 7px clamp(10px, 2vw, 20px); font: 700 14px/1.4 var(--sans); word-break: keep-all; }
-#showcase .base strong { background: var(--yellow); border: 1.5px solid var(--pen); border-radius: 99px; padding: 6px 16px; white-space: nowrap; }
+#showcase .win s::after { content: ""; position: absolute; top: 12px; left: -19px; width: 40px; height: 16px; background: var(--yellow); clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%); }
+#showcase .row { display: flex; justify-content: space-evenly; align-items: flex-end; gap: clamp(5px, 1vw, 12px); border-bottom: 7px solid #fff; box-shadow: 0 1.5px 0 var(--pen), inset 0 -1.5px 0 var(--pen); margin: 0 -14px 16px; padding: 0 14px 1px; }
+#showcase .row:last-child { margin-bottom: 0; }
+#showcase .cv { display: block; flex: 1; max-width: 66px; aspect-ratio: 138 / 200; background: url(/bookstore/storefront.webp) calc(var(--n) * 100% / 13) 0 / 1400% 100%; box-shadow: 0 0 0 1px rgb(0 0 0 / .18), 3px 0 5px rgb(0 0 0 / .16); transition: transform .35s cubic-bezier(.2, .9, .3, 1.3); }
+#showcase .door { display: block; align-self: end; height: 100%; border: 1.5px solid var(--pen); border-bottom: 0; background: #fff; padding: 14px 14px 0; position: relative; transform-origin: right; transition: transform .6s; }
+#showcase .pane { display: block; height: 72%; border: 1.5px solid var(--pen); background: var(--in); position: relative; }
+#showcase .pane q { quotes: none; position: absolute; left: 50%; top: 34%; transform: translateX(-50%) rotate(-3deg); background: var(--yellow); border: 1.5px solid var(--pen); font: 700 14px/1 var(--serif); padding: 9px 11px; white-space: nowrap; }
+#showcase .pane q::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 24px; height: 24px; border: 1.5px solid var(--pen); border-width: 1.5px 0 0 1.5px; transform: translate(-50%, 13px) rotate(45deg); z-index: -1; }
+#showcase .door small { position: absolute; left: 12px; bottom: 17%; width: 6px; height: 30px; border: 1.5px solid var(--pen); border-radius: 9px; background: var(--yellow); }
+#showcase .base { position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--wall); border: 1.5px solid var(--pen); border-width: 1.5px 1.5px 0; padding: 14px clamp(12px, 2vw, 20px); font: 700 15px/1.45 var(--sans); word-break: keep-all; }
+#showcase .base strong { background: var(--yellow); border: 1.5px solid var(--pen); border-radius: 99px; padding: 11px 20px; white-space: nowrap; }
 @media (hover: hover) {
-  #showcase .shop:hover .cv:nth-child(3n+1) { transform: translateY(-5px); }
+  #showcase .shop:hover .cv:nth-child(3n+1) { transform: translateY(-6px); }
   #showcase .shop:hover .door { transform: perspective(700px) rotateY(24deg); }
   #showcase .shop:hover .base strong { background: #111; color: #fff; }
 }
 html[data-theme="dark"] #showcase .shop { --wall: #cdb893; --in: #ffe7ad; --pen: #2a1f14; border-color: #8a7a60; }
-html[data-theme="dark"] #showcase .door { background: #f7e6c2; }
+html[data-theme="dark"] #showcase .sign, html[data-theme="dark"] #showcase .door { background: #f7e6c2; }
 html[data-theme="dark"] #showcase .win, html[data-theme="dark"] #showcase .pane { background: radial-gradient(circle at 25% 10%, #fff6d8, transparent 45%), radial-gradient(circle at 75% 10%, #fff6d8, transparent 45%), #ffd98c; }
 html[data-theme="dark"] #showcase .shop::before { content: ""; position: absolute; inset: 0 -16px -30px; background: radial-gradient(closest-side, rgb(255 205 110 / .38), transparent); z-index: -1; }
 
 /* 계절 */
-#showcase .pal { position: absolute; right: calc(100% - 6px); bottom: -1px; width: 66px; overflow: visible; display: none; }
+#showcase .pal { position: absolute; right: calc(100% - 6px); bottom: -1px; width: 86px; overflow: visible; display: none; }
 #showcase[data-season="winter"] .pal-winter, #showcase[data-season="spring"] .pal-spring,
 #showcase[data-season="summer"] .pal-summer, #showcase[data-season="autumn"] .pal-autumn { display: block; }
 #showcase .sky { position: absolute; inset: -30px -90px 0; overflow: hidden; pointer-events: none; z-index: 3; }
@@ -49,25 +53,24 @@ html[data-theme="dark"] #showcase .shop::before { content: ""; position: absolut
 @media (prefers-reduced-motion: reduce) { #showcase .sky { display: none; } }
 
 /* 취향 매칭 */
-#match { width: 100%; max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 20px; row-gap: 10px; border: 1px solid var(--border); background: var(--card); color: var(--ink); padding: 14px clamp(18px, 3vw, 34px); }
+#match { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--border); background: var(--card); color: var(--ink); padding: clamp(20px, 3vw, 34px); }
 #match:hover { border-color: var(--ink); }
-#match h2 { font: 700 clamp(20px, 2.4vw, 25px)/1.35 var(--serif); }
-#match p { grid-column: 1; font: 500 14px/1.5 var(--serif); color: var(--soft); word-break: keep-all; }
-#match .duel { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; justify-content: center; gap: 12px; }
-#match .duel img { width: clamp(84px, 10vw, 108px); aspect-ratio: 138 / 200; object-fit: cover; border: 1px solid var(--border); background: var(--ph); }
-#match .duel strong { font: 700 12px var(--sans); background: var(--ink); color: var(--bg); border-radius: 99px; padding: 5px 9px; }
-#match .go { grid-column: 1; display: flex; align-items: center; gap: 12px; }
-#match .go strong { font: 700 14px var(--sans); background: var(--yellow); color: var(--on-yellow); border-radius: 99px; padding: 9px 17px; white-space: nowrap; }
-#match .go small { font: 500 13px var(--sans); color: var(--soft); }
+#match h2 { font: 700 clamp(23px, 3vw, 32px)/1.4 var(--serif); }
+#match p { font: 500 15px/1.6 var(--serif); color: var(--soft); margin-top: 6px; word-break: keep-all; }
+#match .duel { flex: 1; display: flex; align-items: center; justify-content: center; gap: clamp(14px, 2.6vw, 26px); padding: 14px 0; }
+#match .duel img { width: clamp(96px, 11vw, 136px); aspect-ratio: 138 / 200; object-fit: cover; border: 1px solid var(--border); background: var(--ph); }
+#match .duel strong { font: 700 13px var(--sans); background: var(--ink); color: var(--bg); border-radius: 99px; padding: 6px 11px; }
+#match .go { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#match .go strong { font: 700 15px var(--sans); background: var(--yellow); color: var(--on-yellow); border-radius: 99px; padding: 13px 20px; }
+#match .go small { font: 500 14px var(--sans); color: var(--soft); }
 
-/* 슬라이드 위의 카드 탭. 두 번째 슬라이드가 있다는 것을 글로 알린다 */
-#showcase .dots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: calc(100% - 32px); max-width: 760px; margin: 0 auto 8px; }
-#showcase .dots button { display: flex; align-items: center; gap: 12px; min-width: 0; text-align: left; padding: 9px 14px; background: var(--card); border: 2px solid var(--ink); color: var(--ink); cursor: pointer; }
-#showcase .dots button[aria-current="true"] { background: var(--yellow); color: var(--on-yellow); box-shadow: 4px 4px 0 var(--ink); }
-#showcase .dots svg { flex: none; width: 36px; height: 36px; padding: 7px; border: 2px solid currentColor; border-radius: 50%; fill: none; stroke: currentColor; stroke-width: 2; }
-#showcase .dots b { word-break: keep-all; display: flex; align-items: center; gap: 6px; font: 700 16px/1.3 var(--serif); }
-#showcase .dots button[aria-current="true"] em { background: #fff; }
-#showcase .dots small { display: block; font: 500 12px/1.4 var(--sans); margin-top: 2px; word-break: keep-all; }
+/* 점과 그 아래 이름. 두 번째 슬라이드가 있다는 것을 글로 알린다 */
+#showcase .dots { display: flex; justify-content: center; gap: 8px; }
+#showcase .dots button { min-width: 104px; height: 48px; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 7px; font: 700 14px/1.2 var(--sans); color: var(--soft); white-space: nowrap; }
+#showcase .dots button:hover, #showcase .dots button[aria-current="true"] { color: var(--ink); }
+#showcase .dots button::after { content: ""; width: 9px; height: 9px; border-radius: 99px; background: var(--border); transition: width .25s, background .25s; }
+#showcase .dots button:hover::after { background: var(--muted); }
+#showcase .dots button[aria-current="true"]::after { width: 24px; background: var(--ink); }
 
 /* 메뉴의 책방 */
 .bar nav .new { font-weight: 700; color: var(--ink); }
@@ -89,34 +92,19 @@ html[data-theme="dark"] #showcase .shop::before { content: ""; position: absolut
   .has-showcase .hero-home .tagline { margin-top: 4px; }
   .has-showcase .hero-home .count { margin-top: 8px; }
   #showcase { scroll-margin-top: 60px; }
-  #showcase .dots { gap: 10px; }
-  #showcase .dots button { gap: 8px; padding: 8px 9px; }
-  #showcase .dots svg { width: 30px; height: 30px; padding: 5px; }
-  #showcase .dots b { font-size: 14px; gap: 4px; flex-wrap: wrap; }
-  #showcase .dots em { font-size: 10px; line-height: 16px; padding: 0 5px; }
-  #showcase .dots small { display: none; }
-  #showcase .awn { height: 22px; }
+  #showcase .sign { padding: 10px 8px; }
+  #showcase .awn { height: 38px; }
   #showcase .awn b:nth-child(n+10), #showcase .cv:nth-child(n+6), #showcase .door { display: none; }
-  #showcase .front { grid-template-columns: minmax(0, 1fr); padding-top: 18px; }
-  #showcase .win { padding-top: 14px; }
-  #showcase .cv { max-width: 52px; }
-  #showcase .base { font-size: 12px; gap: 8px; padding: 7px 10px; }
-  #showcase .base strong { font-size: 13px; padding: 6px 11px; }
+  #showcase .front { grid-template-columns: minmax(0, 1fr); }
+  #showcase .win { padding-top: 28px; }
+  #showcase .row { margin-bottom: 10px; }
+  #showcase .base { flex-direction: column; text-align: center; gap: 8px; padding: 10px 12px 12px; }
+  #showcase .base strong { width: 100%; font-size: 16px; padding: 11px; }
   #showcase .sky { inset: -20px -16px 0; }
-  #match { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; padding: 14px; }
-  #match h2 { font-size: 17px; word-break: keep-all; }
-  #match p { display: none; }
-  #match .duel { grid-row: 1; gap: 6px; }
-  #match .duel img { width: 54px; }
-  #match .duel strong { font-size: 10px; padding: 3px 6px; }
-  #match .go { grid-column: 1 / -1; justify-content: space-between; }
-  #match .go strong { flex: 1; text-align: center; }
-}
-@media (max-width: 359px) {
-  #showcase .dots svg { display: none; }
-  #showcase .dots button { justify-content: center; }
-  #match h2 { font-size: 15px; }
-  #match .duel img { width: 46px; }
+  #match { padding: 18px; }
+  #match .duel { padding: 10px 0; }
+  #match .go { flex-direction: column; gap: 8px; }
+  #match .go strong { width: 100%; text-align: center; font-size: 16px; padding: 15px; }
 }
 /* 좁은 화면에는 옆 소품 자리가 없다. 태블릿에서는 왼쪽 세로 탭을 비켜 선다 */
 @media (max-width: 1023px) { #showcase[data-season] .pal { display: none; } }
