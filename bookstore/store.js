@@ -612,6 +612,7 @@ let bringing = 0;
 // 그 사람의 최애의 독서 페이지. 영문 주소는 표(en_slugs)에서 찾고, 없으면 한국어 페이지로 보낸다
 const slugs = once(() => getJSON(DATA + 'data/en_slugs.json').then(d => d.celeb));
 async function linkPage(a, full) {
+  a.target = '_blank'; a.rel = 'noopener';             // 책방은 그대로 두고 옆 탭에서 연다
   a.dataset.full = full; a.href = `${SITE}share/${encodeURIComponent(full.replace(/[/\\]/g, '_'))}.html`;
   const slug = EN && (await slugs().catch(() => ({})))[full];
   if (slug && a.dataset.full === full) a.href = `${SITE}en/share/${slug}.html`;
