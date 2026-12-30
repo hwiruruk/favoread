@@ -8125,6 +8125,17 @@ lines = [
     '  </url>',
 ]
 
+# 최애의 책방 (한·영)
+for _store in ('bookstore/', 'en/bookstore/'):
+    lines += [
+        '  <url>',
+        '    <loc>' + BASE + _store + '</loc>',
+        '    <lastmod>' + lastmod_for(_store + 'index.html') + '</lastmod>',
+        '    <changefreq>weekly</changefreq>',
+        '    <priority>0.7</priority>',
+        '  </url>',
+    ]
+
 # 아이돌·연예인 추천책 모음
 for _hub in ('recommend/idol.html', 'recommend/celeb.html',
              'recommend/actor.html', 'recommend/musician.html'):
