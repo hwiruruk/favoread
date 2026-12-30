@@ -213,6 +213,9 @@ def english():
     page = re.sub(r'/\*.*?\*/\n?', '', page, flags=re.S)
     for ko, en in [
         ('<html lang="ko">', '<html lang="en">'), ('<title>최애의 책방</title>', '<title>My Bias Bookstore</title>'),
+        ('content="아이돌과 배우가 읽은 책을 스타별 책장에 꽂아 둔 3D 온라인 책방. 책장을 걸어 다니며 최애가 읽은 책을 꺼내 보세요."',
+         'content="A 3D online bookstore with a shelf for each Korean star. Walk the aisles and pull out the books your bias has read."'),
+        ('rel="canonical" href="https://favorbook.co.kr/bookstore/"', 'rel="canonical" href="https://favorbook.co.kr/en/bookstore/"'),
         ('url(../assets/', 'url(../../assets/'), ('src="store.js"', 'src="../../bookstore/store.js"'),
         ('책방 내부. 왼쪽·오른쪽 화살표로 책장을 옮겨 다닙니다.', 'Inside the bookstore. Use the left and right arrow keys to walk between shelves.'),
         ('href="https://favorbook.co.kr/">최애의 책방<small>베타', 'href="https://favorbook.co.kr/en/" aria-label="My Bias Bookstore"><span>My Bias</span> Bookstore<small>Beta'),
