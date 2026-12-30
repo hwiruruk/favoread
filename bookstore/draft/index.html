@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko" data-base="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>최애의 책방 새 시안</title>
+<meta name="claude:search" content="책을 팔지 않는 3D 온라인 책방의 새 디자인 시안. 종이로 세운 초록 서가 사이를 걸으며 책을 꺼내 보고, 동네를 고르면 그 동네 도서관에 있는 책에 노란 띠가 붙는다. 독서 카드, 도서관 가는 쪽지, 서울의 계절과 날씨가 보이는 창가가 있다.">
+<meta name="robots" content="noindex">
+<style>
+@font-face{font-family:"KoPubWorld Batang";font-weight:700;font-display:swap;src:url(../../assets/fonts/kopubworld-batang-bold.woff2) format("woff2")}
+@font-face{font-family:"KoPubWorld Dotum";font-weight:500;font-display:swap;src:url(../../assets/fonts/kopubworld-dotum-medium.woff2) format("woff2")}
+@font-face{font-family:"KoPubWorld Dotum";font-weight:700;font-display:swap;src:url(../../assets/fonts/kopubworld-dotum-bold.woff2) format("woff2")}
+:root{--paper:#fbf6ea;--card:#fffdf6;--ink:#1d2b25;--soft:#59655e;--green:#1f4a3d;--rule:#cfd6c8;--yellow:#fde047;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#e9e1cf}
+body{font:500 16px/1.6 "KoPubWorld Dotum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);word-break:keep-all;overflow-wrap:break-word}
+h1,h2,.logo,#where{font-family:"KoPubWorld Batang","Nanum Myeongjo",serif;font-weight:700;margin:0;line-height:1.35}
+button,a{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #2f7a62;outline-offset:2px}
+canvas#room{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+header{position:fixed;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 20px;pointer-events:none}
+header>*{pointer-events:auto}
+.logo{font-size:20px;background:var(--green);color:var(--paper);padding:8px 14px;text-decoration:none;white-space:nowrap}
+.acts{display:flex;gap:6px}
+.tab{min-height:44px;padding:0 14px;background:var(--card);font-weight:700;font-size:15px;white-space:nowrap;box-shadow:0 2px 0 #1d2b2526}
+.tab b{background:var(--yellow);padding:1px 6px;margin-left:4px}
+/* 서가 번호표 */
+nav{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,calc(100% - 24px));background:var(--card);box-shadow:0 3px 0 #1d2b2526}
+.now{display:flex;align-items:center;gap:12px;padding:12px 16px 8px}
+#where{font-size:19px;flex:1}
+#where small{display:block;font:500 14px/1.5 "KoPubWorld Dotum",sans-serif;color:var(--soft)}
+#more{font-weight:700;font-size:15px;min-height:44px;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+#rail{display:flex;border-top:1px solid var(--rule)}
+#rail button{flex:1;min-height:44px;font-weight:700;font-size:15px;color:var(--soft);white-space:nowrap}
+#rail button+button{border-left:1px solid var(--rule)}
+#rail [aria-current]{background:var(--yellow);color:var(--ink)}
+#hello{padding:18px 18px 14px}
+#hello h1{font-size:clamp(21px,2.6vw,26px);text-wrap:balance}
+#hello p{margin:6px 0 12px;color:var(--soft)}
+.go{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;background:var(--green);color:#fff;font-weight:700;text-decoration:none}
+.go.two{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--green)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+/* 옆에서 나오는 종이 */
+#sheet{position:fixed;right:20px;top:78px;bottom:20px;width:min(430px,calc(100% - 40px));background:var(--card);box-shadow:0 10px 40px #1d2b2540;display:grid;grid-template-rows:auto minmax(0,1fr)}
+#in{overflow:auto;overscroll-behavior:contain;padding:0 24px 26px}
+#sheet h2{font-size:23px}
+#sheet h3{font-size:16px;margin:20px 0 6px}
+#sheet p{margin:6px 0}
+#close{justify-self:end;width:48px;height:46px;font-size:26px;line-height:1}
+.top{display:grid;grid-template-columns:112px 1fr;gap:16px;align-items:end;margin-bottom:12px}
+.top h2{padding:0}
+.top canvas{width:112px;display:block;box-shadow:3px 4px 0 #1d2b2526}
+.soft{color:var(--soft);font-size:15px}
+.say{background:#eef1e4;padding:12px 14px}
+/* 독서 카드 */
+.slip{margin:18px 0;background:#fff6d6;padding:14px 16px 8px;box-shadow:0 2px 0 #1d2b2526}
+.slip strong{display:flex;justify-content:space-between;border-bottom:2px solid var(--green);padding-bottom:6px}
+.slip ul,.list{list-style:none;margin:0;padding:0}
+.slip ul{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.slip li{border-bottom:1px solid #cdbf8d;padding:5px 0;font-size:15px}
+.slip p{font-size:14px;color:#6a5f39}
+.list li{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--rule);min-height:46px;padding:4px 0}
+.list button{text-align:left;min-height:44px;flex:1;font-weight:700}
+.list small{color:var(--soft);font-size:14px;font-weight:500}
+.list button small{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{min-height:44px;padding:0 13px;box-shadow:inset 0 0 0 1px #9fada0;font-weight:700;font-size:15px}
+.chips [aria-pressed=true]{background:var(--yellow);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.town{background:var(--yellow);padding:12px 14px;font-weight:700}
+#sheet img{width:100%;display:block;margin:12px 0;box-shadow:0 2px 12px #1d2b2533}
+#sheet dt{font-weight:700;margin-top:12px}#sheet dd{margin:0;color:var(--soft)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sr button:focus-visible{position:fixed;left:20px;top:80px;background:var(--card);padding:10px;clip-path:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--green);color:var(--paper);gap:4px;transition:opacity .5s;padding:20px}
+#load p{font:700 28px/1.4 "KoPubWorld Batang",serif;margin:0}
+#load i{display:block;height:4px;background:#ffffff30;margin-top:14px}#load i::after{content:"";display:block;height:100%;width:var(--p,5%);background:var(--yellow)}
+@media(max-width:720px){
+  header{padding:10px 12px}.logo{font-size:16px;padding:9px 10px}.tab{padding:0 9px;font-size:14px}.acts{gap:4px}
+  #sheet{left:0;right:0;top:auto;bottom:0;width:100%;height:70%}#in{padding:0 18px 26px}
+  #rail button{font-size:14px}
+}
+@media(max-width:380px){.logo{font-size:14px;padding:11px 7px}.tab{padding:0 6px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="room" tabindex="0" aria-label="책방 내부. 왼쪽·오른쪽 화살표로 서가를 옮겨 다닙니다."></canvas>
+<header>
+  <span class="logo">최애의 책방</span>
+  <div class="acts">
+    <button class="tab" id="town" type="button">우리 동네</button>
+    <button class="tab" id="note" type="button">쪽지<b>0</b></button>
+    <button class="tab" id="night" type="button" aria-pressed="false">심야</button>
+    <button class="tab" id="info" type="button">안내</button>
+  </div>
+</header>
+<nav aria-label="서가 이동">
+  <div id="hello">
+    <h1>책은 팔지 않아요. 대신 어느 도서관에 있는지 알려 드려요.</h1>
+    <p>최애가 읽은 책을 구경하고, 마음에 드는 책은 우리 동네 도서관에서 찾아보세요.</p>
+    <div class="row"><button class="go" id="enter" type="button">둘러보기</button><button class="go two" id="pick" type="button">우리 동네 고르기</button></div>
+  </div>
+  <div class="now" hidden><div id="where" aria-live="polite"></div><button id="more" type="button"></button></div>
+  <div id="rail"></div>
+</nav>
+<section class="sr" aria-label="지금 서가에 있는 책"><ul id="books"></ul></section>
+<section id="sheet" role="dialog" aria-label="자세히 보기" tabindex="-1" hidden><button id="close" type="button" aria-label="닫기">×</button><div id="in"></div></section>
+<div id="load"><p>최애의 책방</p><span>불을 켜는 중이에요. 계산대는 없으니 천천히 둘러보세요.</span><i></i></div>
+<script type="module" src="draft.js"></script>
+</body>
+</html>
