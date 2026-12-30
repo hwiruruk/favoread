@@ -152,11 +152,10 @@ function buildRoom() {
   for (let z = B + .25; z < F; z += 1.45) slab(shop, mat.wood, .09, H - .95, .07, L, .5 + (H - .95) / 2, z);
   slab(shop, mat.wood, .06, .05, F - B, L, 2.45, (F + B) / 2);
   // 벽 간판
-  sign(shop, 3.4, .72, -.38, 3.26, B + .02, (g, w, h, p) => {
-    text(g, tr('최애의 책방', 'My Bias Bookstore'), w / 2, .24, tr(.33, .25), { weight: 700, color: p.ink });
-    const t = tr('책은 팔지 않아요. 도서관에서 만나요.', 'Nothing for sale. Meet the books at a library.');
-    g.font = '10px serif'; g.fillStyle = '#fde047'; g.fillRect(w / 2 - 1.12, .575, 2.24, .07);
-    text(g, t, w / 2, .56, .115, { font: '"KoPubWorld Dotum"', weight: 700, color: p.ink });
+  sign(shop, 2.6, .62, -.38, 3.24, B + .02, (g, w, h, p) => {
+    const tw = text(g, tr('최애의 책방', 'My Bias Bookstore'), w / 2 + .12, h / 2, tr(.36, .25), { weight: 500, color: p.ink });
+    g.beginPath(); g.arc(w / 2 + .12 - tw / 2 - .17, h / 2, .075, 0, 7);
+    g.fillStyle = '#fde047'; g.fill(); g.strokeStyle = p.ink; g.lineWidth = .007; g.stroke();
   }, true);
   // 창가 긴 의자와 노란 방석
   shop.add(bench);
@@ -702,7 +701,6 @@ function label() {
   $('sky').hidden = !win; paintSky();
   const front = !at && !near;
   $('where').textContent = front ? tr('최애들의 책장', 'The stars’ shelves') : stops[at];
-  $('intro').hidden = !front;
   if (bay) linkPage($('page'), bay.s.full); else { $('page').removeAttribute('href'); delete $('page').dataset.full; }
   $('crew').hidden = !(crew?.pages > 1);
   const pk = $('picks'), pkName = onPicks ? tr('랜덤 책장 보기', 'Random shelves') : tr('주목받는 셀럽의 책장', 'Stars in the spotlight');
@@ -1083,7 +1081,7 @@ function guide(which) {
   if (which === 'shot') return showShot();
   if (which === 'book') return guestbook();
   if (which === 'map') {
-    $('guide').innerHTML = `<h2>${tr('책방 안내', 'Guide')}</h2><p class="about">${tr('이름은 책방이지만 계산대는 없어요 ㅎㅎ<br>한국의 독자들이 최애의 책을 가까운 도서관에서 만날 수 있도록, 책마다 어느 도서관에 있는지 알려 드려요.', 'It is called a bookstore, but there is no till. We show which books the stars have read.')}</p><p class="hint">${tr(`위 검색창에 이름을 적으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Type a name in the search box to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
+    $('guide').innerHTML = `<h2>${tr('책방 안내', 'Guide')}</h2><p class="hint">${tr(`위 검색창에 이름을 적으면 ${DB.stars}명 누구의 책장이든 꽂아 드려요.`, `Type a name in the search box to bring in the shelf of any of our ${DB.stars} stars.`)}</p><ul>${stopList()}</ul>
       <section id="info"><h3>${tr('이용 안내', 'How it works')}</h3><dl>${INFO.filter(([, , book]) => !book || guestOn).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <a href="${SITE}${tr('en/', '')}bookstore/${esc(location.search)}" hreflang="${tr('en', 'ko')}" lang="${tr('en', 'ko')}">${tr('Read this in English', '한국어로 보기')}</a></section>`;
   } else {
