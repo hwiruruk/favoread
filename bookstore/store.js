@@ -1,6 +1,6 @@
 // 최애의 책방 — 스타별 책장을 걸어 다니며 책을 꺼내 보는 3D 책방 시안.
 // 책 자리와 그림은 tools/build_bookstore.py 가 만든 books.json, img/ 에서 읽는다.
-import * as T from './vendor/three-0.188.min.js';
+import * as T from './vendor/three-0.188-shapes.min.js';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -218,131 +218,52 @@ function paintSky() {
     <p>${own ? tr('골라 본 풍경', 'The view you picked') : live ? tr('서울의 지금 날씨', 'Seoul weather right now') : tr('계절에 맞춘 풍경', 'A view for the season')}</p>`;
 }
 const outside = new T.Group();
-const ball = new T.SphereGeometry(1, 24, 16), hull = new T.MeshBasicMaterial({ color: '#2a2925', side: T.BackSide });
-const paints = new Map();
-const flat = c => paints.get(c) ?? (paints.set(c, new T.MeshLambertMaterial({ color: c })), paints.get(c));
-// 둥근 것: 조금 큰 검은 껍질을 뒤집어 씌워 펜 선처럼 보이게 한다
-function round(c, x, y, z, rx, ry = rx, rz = rx, geo = ball, turn) {
-  for (const [m, e] of [[flat(c), 0], [hull, .009]]) {
-    const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(rx + e, ry + e, rz + e);
-    if (turn) o.rotation.set(...turn);
-    outside.add(o);
-  }
-}
-const cyl = new T.CylinderGeometry(1, 1, 1, 24), cone = new T.ConeGeometry(1, 1, 16);
-let drops = null;
 function buildScenery() {
   outside.traverse(o => { if (o.userData.own) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } });
   outside.clear(); drops = null;
-  const { season, weather } = scenery, white = season === 'winter' || weather === 'snow';
+  const { season, weather } = scenery, dull = weather !== 'clear', snow = weather === 'snow';
   let seed = 11; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
   const own = o => { o.userData.own = true; outside.add(o); return o; };
-  skyBoard(own, rnd);
-  const ground = own(new T.Mesh(new T.PlaneGeometry(12, 44), new T.MeshLambertMaterial({ color: white ? '#ffffff' : { spring: '#dbe8b8', summer: '#b9d68c', autumn: '#ecd8a8' }[season] })));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(L - 6.1, -.02, 6.2);
-  // 건너편 집들
-  [[-13.6, 2.7, 2.2], [-10.6, 2, 2.4], [-7.5, 2.6, 2.1], [-4.4, 1.9, 2.6], [-1.2, 3, 1.9], [1.6, 2.2, 2.3], [4.6, 2.8, 2.2], [7.6, 2, 2.6], [10.6, 2.9, 2.2]].forEach(([z, h, w], i) => {
-    const x = L - 8.2;
-    slab(outside, flat(['#f7efe0', '#f3e3d6', '#e9ebe4'][i % 3]), 1.4, h, w, x, h / 2, z, { cast: false });
-    slab(outside, flat(white ? '#ffffff' : ['#d98b6a', '#8fa0a8', '#c9a45e'][i % 3]), 1.6, .16, w + .2, x, h + .08, z, { cast: false });
-    for (let y = .75; y < h - .3; y += .75) for (const dz of [-.5, .5]) {
-      const lit = night && (i * 7 + y * 4 + dz * 6 | 0) % 3;
-      const m = lit ? glass : flat(night ? '#7d86a8' : '#cfdde2');
-      slab(outside, m, .04, .4, .36, x + .71, y, z + dz * w * .5, { cast: false });
-    }
-  });
-  // 나무: 갈래마다 가늘어지는 가지, 끝에는 계절의 잎이나 꽃
-  const pos = [], col = [], tri = (c, ...p) => { pos.push(...p); const k = new T.Color(c); for (let i = 0; i < 3; i++) col.push(k.r, k.g, k.b); };
-  const quad = (c, x, a, b, w1, w2, up = 0) => {
-    const dy = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dy, dz), ny = dz / l, nz = -dy / l;
-    const p = (q, w) => [x, q[0] + up + ny * w, q[1] + nz * w];
-    tri(c, ...p(a, w1), ...p(a, -w1), ...p(b, w2)); tri(c, ...p(a, -w1), ...p(b, -w2), ...p(b, w2));
-  };
-  const LEAF = { spring: ['#f9c6d4', '#fbdbe3', '#f4a9bf', '#ffffff'], summer: ['#7fb069', '#98c379', '#689a55'], autumn: ['#f0a63c', '#e27b3a', '#f7cf4d', '#cf5b36'] }[season];
-  const disc = (c, x, y, z, r) => { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832, b = (i + 1) / 14 * 6.2832; tri(c, x, y, z, x, y + Math.sin(a) * r, z + Math.cos(a) * r, x, y + Math.sin(b) * r, z + Math.cos(b) * r); } };
-  const grow = (x, y, z, a, len, n, w) => {
-    const e = [y + Math.cos(a) * len, z + Math.sin(a) * len];
-    quad('#6e5f50', x, [y, z], e, w, w * .68);
-    if (white && n < 6 && Math.abs(Math.sin(a)) > .2) quad('#ffffff', x + .012, [y, z], e, .014 + w * .5, .01 + w * .3, w * .8 + .012);
-    if (LEAF && n < 3) for (let i = 0; i < (n ? 1 : 3); i++) disc(LEAF[rnd() * LEAF.length | 0], x + rnd(-.25, .25), e[0] + rnd(-.16, .16), e[1] + rnd(-.16, .16), rnd(.07, season === 'summer' ? .2 : .15));
-    if (n) for (const s of [-1, 1]) grow(x, e[0], e[1], a + s * rnd(.22, .62), len * rnd(.68, .84), n - 1, w * .66);
-  };
-  for (const [x, z, k] of [[L - 2.9, .55, 1], [L - 3.6, 4.3, 1.1], [L - 2.7, 7.2, 1], [L - 4.6, -2.6, 1.15]]) grow(x, -.1, z, rnd(-.1, .1), 1.05 * k, 6, .085 * k);
-  if (LEAF) for (let i = 0; i < (season === 'summer' ? 0 : 130); i++) {                   // 바닥에 진 꽃잎과 낙엽
-    const x = L - rnd(.4, 5), z = rnd(-3, 9), r = rnd(.03, .065), a = rnd(0, 6), c = LEAF[rnd() * 3 | 0];
-    const p = k => [x + Math.cos(a + k) * r, .004, z + Math.sin(a + k) * r * 1.4];
-    tri(c, ...p(0), ...p(2.1), ...p(4.2));
+  const C = night
+    ? { sky: dull ? '#3a4260' : '#26315a', far: '#39456c', mid: '#2e3a5c', wall: '#59607f', house: '#6a6d86', roof: '#262d47', pane: '#ffd978', door: '#ffd978', ground: '#3b4566', trunk: '#2a2c40', cloud: '#565f7e' }
+    : { sky: dull ? '#d3dadb' : { spring: '#cfe8f2', summer: '#a9daf0', autumn: '#cbe4ee', winter: '#dcebf1' }[season], far: dull ? '#bccaca' : '#b9d4d8',
+      mid: { spring: '#a9c795', summer: '#83b57c', autumn: '#dba765', winter: '#b7c8c6' }[season], wall: '#f6eede', house: '#fffaf0', roof: '#6d7679', pane: '#c5d8dc', door: '#d9bd90',
+      ground: { spring: '#d9e6b6', summer: '#bcd894', autumn: '#ecd7a4', winter: snow ? '#ffffff' : '#ebe8dc' }[season], trunk: '#8a7360', cloud: '#f5f6f2' };
+  scene.background = new T.Color(C.sky);
+  // city 안에서는 창이 z 0, 멀수록 z 가 작다. 창이 왼쪽 벽이라 통째로 돌려 세운다
+  const city = new T.Group(); city.position.set(L, 0, 2.2); city.rotation.y = Math.PI / 2; outside.add(city);
+  const flat = (c, geo, x, y, z) => { const m = own(new T.Mesh(geo, new T.MeshBasicMaterial({ color: c, side: T.DoubleSide }))); m.position.set(x, y, z); city.add(m); return m; };
+  const card = (c, w, h, x, y, z) => flat(c, new T.PlaneGeometry(w, h), x, y, z);
+  const cut = (c, z, x, y, draw) => { const s = new T.Shape(); draw(s); return flat(c, new T.ShapeGeometry(s, 24), x, y, z); };
+  const hill = (c, z, pts) => cut(c, z, 0, 0, s => { s.moveTo(-34, -2); s.lineTo(...pts[0]); s.splineThru(pts.slice(1).map(p => new T.Vector2(...p))); s.lineTo(34, -2); });
+  flat(C.ground, new T.PlaneGeometry(68, 12), 0, -.02, -6).rotation.x = -Math.PI / 2;
+  if (!dull) flat(night ? '#fff0b8' : '#fde047', new T.CircleGeometry(.4, 40), 1.9, 3.5, -11.6);
+  if (dull || !night) for (const [x, y, k] of dull ? [[-9, 3.5, 1.2], [-4.6, 3.9, 1.1], [-1.4, 3.3, .8], [2.2, 3.9, 1.2], [6.4, 3.4, 1], [11, 3.9, 1.3]] : [[-5, 3.8, .8], [5.2, 3.5, .9], [12, 3.8, 1.1]])
+    cut(C.cloud, -11.5, x, y, s => { s.moveTo(-1.4 * k, 0); s.absarc(-.7 * k, 0, .52 * k, Math.PI, 0, true); s.absarc(.35 * k, 0, .78 * k, Math.PI, 0, true); s.lineTo(-1.4 * k, 0); });
+  hill(C.far, -11.2, [[-34, 1.6], [-14, 2.6], [-9, 1.7], [-5, 2.9], [-2.4, 1.9], [3, 2.4], [7, 1.6], [12, 2.7], [20, 1.8], [34, 1.6]]);
+  hill(C.mid, -9.4, [[-34, .4], [-7, .6], [-2.8, 1.5], [-1.2, 2.05], [.6, 1.5], [4.5, .6], [34, .4]]);
+  for (const [w, h, y] of [[.09, .95, 2.4], [.32, .17, 2.86], [.2, .1, 3], [.035, .7, 3.4]]) card(night ? '#e9e2cf' : '#ffffff', w, h, -1.2, y, -9.3);   // 남산 위의 탑
+  for (let i = 0, x = -17; x < 17; i++) {               // 아파트
+    const w = 1.05 + i % 3 * .25, h = 1.25 + (i * 7 % 5) * .22; x += w / 2;
+    card(C.wall, w, h, x, h / 2, -7.4);
+    for (let y = .35; y < h - .12; y += .32) for (const k of [-.3, 0, .3]) if (!night || (i * 5 + k * 10 + y * 13 | 0) % 3) card(C.pane, .15, .16, x + k * w, y, -7.36);
+    x += w / 2 + .35 + i % 2 * .7;
   }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  own(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: night ? '#8f95c4' : weather === 'clear' ? '#ffffff' : '#e9ecee' })));
-  ({ spring: tulips, summer: hydrangea, autumn: pumpkins, winter: snowman })[season](rnd);
-  if (white) slab(outside, flat('#ffffff'), .16, .05, F - B, L - .14, .52, (F + B) / 2, { cast: false });   // 창턱에 쌓인 눈
+  for (let x = -14.4; x < 15; x += 3.1) {               // 한옥 지붕
+    card(C.house, 2.1, .82, x, .41, -5.2); card(C.door, .5, .42, x - .35, .42, -5.16); card(C.door, .3, .28, x + .5, .48, -5.16);
+    const roof = (c, z, up) => cut(c, z, x, .84 + up, s => { s.moveTo(-1.36, .06); s.quadraticCurveTo(-.98, -.03, -.82, .42 - up); s.lineTo(.82, .42 - up); s.quadraticCurveTo(.98, -.03, 1.36, .06); s.quadraticCurveTo(0, -.16, -1.36, .06); });
+    roof(C.roof, -5.1, 0); if (snow) roof('#ffffff', -5.05, .09);
+  }
+  const LEAF = { spring: ['#f9c6d4', '#fbdbe3'], summer: ['#7fb069', '#98c379'], autumn: ['#f0a63c', '#f3bf4e'] }[season];
+  for (const [x, k] of [[-8.6, 1.1], [-3.3, 1], [2.5, 1.1], [6.8, .95], [11.5, 1.15]]) {
+    card(C.trunk, .1 * k, 1.4 * k, x, .7 * k, -3.2);
+    if (LEAF) [[-.42, 1.35, .42, 1], [.42, 1.4, .44, 1], [0, 1.72, .56, 0]].forEach(([a, b, q, t], i) => { const m = flat(LEAF[t], new T.CircleGeometry(q * k, 36), x + a * k, b * k, -3.15 + i * .02); if (night) m.material.color.multiplyScalar(.5); });
+    else for (const a of [-.62, -.22, .28, .66]) { const m = card(C.trunk, .045, .85 * k, x + a * .45 * k, 1.5 * k, -3.18); m.rotation.z = -a; if (snow) { const w = card('#ffffff', .03, .6 * k, x + a * .45 * k - .03, 1.55 * k, -3.16); w.rotation.z = -a; } }
+  }
+  if (snow) slab(outside, mat.wood, .16, .05, F - B, L - .14, .52, (F + B) / 2, { cast: false, line: null });   // 창턱에 쌓인 눈
   makeFall(own, rnd);
 }
-const glass = new T.MeshBasicMaterial({ color: '#ffd978' });
-function snowman() {
-  const x = L - 1.75, z = 2.2;
-  round('#ffffff', x, .36, z, .46, .42, .46); round('#ffffff', x, .98, z, .32); round('#ffffff', x, 1.42, z, .225);
-  round('#fde047', x, 1.215, z, .235, .055, .235, cyl); round('#fde047', x + .2, 1.05, z + .13, .035, .3, .06, cyl, [.12, 0, .18]);
-  round('#f08a3c', x + .3, 1.41, z, .035, .2, .035, cone, [0, 0, -Math.PI / 2]);
-  round('#3a3835', x, 1.6, z, .27, .025, .27, cyl); round('#3a3835', x, 1.73, z, .17, .24, .17, cyl); round('#fde047', x, 1.645, z, .178, .05, .178, cyl);
-  for (const s of [-1, 1]) round('#2a2925', x + .195, 1.48, z + s * .08, .02);
-  for (const y of [.88, 1.02]) round('#2a2925', x + .315, y, z, .022);
-  for (const s of [-1, 1]) lines(outside, [x, 1.02, z + s * .3, x + .05, 1.3, z + s * .72, x + .04, 1.2, z + s * .57, x + .05, 1.36, z + s * .58]);
-  // 작은 친구
-  round('#ffffff', x + .35, .2, z + 1.15, .25, .22, .25); round('#ffffff', x + .35, .53, z + 1.15, .165);
-  round('#f08a3c', x + .54, .53, z + 1.15, .02, .1, .02, cone, [0, 0, -Math.PI / 2]);
-  for (const s of [-1, 1]) round('#2a2925', x + .495, .575, z + 1.15 + s * .055, .014);
-}
-function tulips(rnd) {
-  const stem = [];
-  for (let i = 0; i < 46; i++) {
-    const x = L - rnd(.55, 1.7), z = rnd(-.2, 6.5), h = rnd(.42, .74), c = ['#fde047', '#f48fb1', '#ef6a5a', '#ffffff', '#c39be0'][rnd() * 5 | 0];
-    stem.push(x, 0, z, x, h, z, x, .02, z, x, h * .6, z + .09, x, .02, z, x, h * .5, z - .1);
-    round(c, x, h + .05, z, .055, .085, .055);
-  }
-  lines(outside, stem, new T.LineBasicMaterial({ color: '#4d7a3a' }));
-}
-function hydrangea(rnd) {
-  for (let i = 0; i < 7; i++) {
-    const z = i * .95 - .1, x = L - rnd(1, 1.5), r = rnd(.36, .48);
-    round('#79ab62', x, r * .7, z, r * .9, r, r);
-    for (let k = 0; k < 6; k++) { const a = rnd(-1.3, 1.3), b = rnd(.1, 1.2); round(['#9db8f0', '#c5a8ea', '#f3b3d0', '#ffffff'][(i + (k > 3)) % 4], x + r * .75 * Math.cos(a) * Math.cos(b), r * .7 + r * .9 * Math.sin(b), z + r * .85 * Math.sin(a) * Math.cos(b), .1); }
-  }
-}
-function pumpkins() {
-  for (const [dx, z, r] of [[1.3, .3, .34], [1.05, .95, .22], [2.9, 2.45, .4], [2.6, 1.75, .27], [1.5, 3.5, .36], [1.2, 4.3, .24], [1.1, 6, .3]]) {
-    const x = L - dx;
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; round('#ee8f35', x + Math.cos(a) * r * .5, r * .75, z + Math.sin(a) * r * .5, r * .6, r * .75, r * .6); }
-    round('#7a8a4a', x, r * 1.55, z, .03, .16, .03, cyl);
-  }
-}
-function skyBoard(own, rnd) {
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 768;
-  const g = c.getContext('2d'), { season, weather } = scenery, dull = weather !== 'clear';
-  const [a, b] = night ? (dull ? ['#2c3555', '#5a6283'] : ['#1c2750', '#5b659b'])
-    : dull ? (weather === 'snow' ? ['#a3b7c7', '#cfdbe4'] : ['#aebbc4', '#dde2e2'])
-      : { spring: ['#a9d5ef', '#f7ecec'], summer: ['#6fc0ee', '#dff2f7'], autumn: ['#8fc4e6', '#f8ecd2'], winter: ['#a8cfe8', '#eef5f8'] }[season];
-  const f = g.createLinearGradient(0, 0, 0, 768); f.addColorStop(0, a); f.addColorStop(.85, b);
-  g.fillStyle = f; g.fillRect(0, 0, 2048, 768);
-  if (night && !dull) for (let i = 0; i < 150; i++) { g.fillStyle = `rgba(255,250,225,${rnd(.4, 1)})`; g.beginPath(); g.arc(rnd(0, 2048), rnd(0, 480), rnd(.8, 2.4), 0, 7); g.fill(); }
-  g.lineWidth = 2.5; g.strokeStyle = '#2a2925';
-  if (!dull) { g.fillStyle = night ? '#fff0b8' : '#fde047'; g.beginPath(); g.arc(1010, 300, 38, 0, 7); g.fill(); g.stroke(); }
-  if (!night || dull) for (let i = 0; i < (dull ? 11 : 5); i++) {
-    const x = (i + rnd(.2, .8)) * 2048 / (dull ? 11 : 5), y = rnd(170, 400), k = rnd(.8, 1.5);
-    const blob = e => { g.beginPath(); for (const [dx, dy, r] of [[-52, 8, 22], [-18, -10, 32], [24, -4, 28], [56, 10, 18]]) { g.moveTo(x + dx * k + r * k + e, y + dy * k); g.arc(x + dx * k, y + dy * k, r * k + e, 0, 7); } g.rect(x - 52 * k - e, y + 4 * k, 108 * k + e * 2, 24 * k + e); g.fill(); };
-    g.fillStyle = night ? '#232b47' : '#2a2925'; blob(2.2); g.fillStyle = night ? '#6a7398' : weather === 'rain' ? '#c9d1d6' : '#ffffff'; blob(0);
-  }
-  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
-  const o = own(new T.Mesh(new T.PlaneGeometry(36, 13.5), new T.MeshBasicMaterial({ map })));
-  o.rotation.y = Math.PI / 2; o.position.set(L - 11, 4.6, 2.2);
-  // 비스듬히 볼 때 보이는 옆 하늘. 같은 그림을 거울처럼 이어 붙인다
-  const side = own(new T.Mesh(new T.PlaneGeometry(12, 13.5), new T.MeshBasicMaterial({ map })));
-  side.position.set(L - 5, 4.6, -15.8);
-  const uv = side.geometry.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, 1 - uv.getX(i) / 3);
-  scene.background = new T.Color(b);
-}
+let drops = null;
 /* 내리는 것: 눈, 비, 꽃잎, 낙엽, 여름밤 반딧불이 */
 const speck = memo2(kind => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
