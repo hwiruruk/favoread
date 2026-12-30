@@ -86,6 +86,38 @@ function lines(parent, pts, m = mat.line) {
   const l = new T.LineSegments(g, m); parent.add(l); return l;
 }
 
+/* 묶어 그리기: 움직이지 않는 상자와 선을 재질별로 한 덩어리로 합쳐 그리는 횟수를 줄인다.
+   tint 를 주면 색만 다른 면들을 꼭짓점 색으로 옮겨 하나로 합친다(창밖 풍경). */
+function bake(group, tint) {
+  const sets = new Map(), kinds = [], v = new T.Vector3();
+  const no = m => kinds.includes(m) ? kinds.indexOf(m) : kinds.push(m) - 1;
+  for (const o of [...group.children]) {
+    if (!(o.isMesh || o.isLineSegments) || o.children.length || Array.isArray(o.material) || o.material.map) continue;
+    const key = tint ? 'all' : `${no(o.material)}|${o.castShadow}|${o.receiveShadow}|${!!o.isMesh}`;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(o);
+  }
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const pos = [], nor = [], col = [], idx = [], first = list[0];
+    for (const o of list) {
+      o.updateMatrix(); const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, base = pos.length / 3;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z);
+        if (o.isMesh && n) { v.fromBufferAttribute(n, i).applyQuaternion(o.quaternion); nor.push(v.x, v.y, v.z); }
+        if (tint) { const c = o.material.color; col.push(c.r, c.g, c.b); }
+      }
+      if (g.index) for (const i of g.index.array) idx.push(base + i); else for (let i = 0; i < p.count; i++) idx.push(base + i);
+      group.remove(o); if (tint) { g.dispose(); o.material.dispose(); }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    if (nor.length) g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    if (tint) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    const m = first.isMesh ? new T.Mesh(g, tint ?? first.material) : new T.LineSegments(g, first.material);
+    m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow; m.userData.own = !!tint; group.add(m);
+  }
+}
+
 /* 글자판 */
 const signs = [];
 function sign(parent, w, h, x, y, z, draw, transparent) {
@@ -170,6 +202,7 @@ function buildRoom() {
   slab(bench, mat.wood, .5, .06, 1.7, L + .5, .43, 1.5);
   for (const z of [.8, 2.2]) slab(bench, mat.wood, .42, .4, .06, L + .5, .2, z);
   slab(bench, mat.yellow, .42, .06, .44, L + .5, .49, 1.15);
+  bake(shop); bake(bench);
 }
 const tableAt = new T.Vector3(-.1, .78, 3.85);
 const table = new T.Group();
@@ -185,6 +218,7 @@ function buildTable() {
     text(g, tr('최애들이 가장 많이 읽은 책', 'Most read by the stars'), w / 2, .105, .062, { color: p.ink });
     text(g, tr(`스타 ${DB.stars}명의 책장에서 가장 자주 만난 18권`, `18 books found on the most shelves of ${DB.stars} stars`), w / 2, .19, .031, { font: '"KoPubWorld Dotum"', weight: 500, color: p.soft });
   });
+  bake(table);
 }
 
 const stops = [], WINDOW = 7;                          // 0 매대, 1~6 책장, 7 창가
@@ -260,6 +294,7 @@ function buildScenery() {
     if (LEAF) [[-.42, 1.35, .42, 1], [.42, 1.4, .44, 1], [0, 1.72, .56, 0]].forEach(([a, b, q, t], i) => { const m = flat(LEAF[t], new T.CircleGeometry(q * k, 36), x + a * k, b * k, -3.15 + i * .02); if (night) m.material.color.multiplyScalar(.5); });
     else for (const a of [-.62, -.22, .28, .66]) { const m = card(C.trunk, .045, .85 * k, x + a * .45 * k, 1.5 * k, -3.18); m.rotation.z = -a; if (snow) { const w = card('#ffffff', .03, .6 * k, x + a * .45 * k - .03, 1.55 * k, -3.16); w.rotation.z = -a; } }
   }
+  bake(city, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
   if (snow) slab(outside, mat.wood, .16, .05, F - B, L - .14, .52, (F + B) / 2, { cast: false, line: null });   // 창턱에 쌓인 눈
   makeFall(own, rnd);
 }
@@ -304,12 +339,10 @@ function step(dt) {
   });
   p.needsUpdate = true;
 }
-const eye = new T.Vector3();
-function fall(dt) {                                    // 창이 화면에 보일 때만 움직인다(휴대폰 배터리)
+function fall(dt) {                                    // 창가 자리에서만 움직인다. 다른 자리에서는 멈춘 풍경이라 책방 전체를 다시 그리지 않는다
   if (!drops || still || opened || document.hidden) return;
   drops.wait += dt; if (drops.wait < 1 / 32) return;
-  const seen = at === WINDOW || fly || [0, 1.5, 3, 5].some(z => { eye.set(L, 1.7, z).project(camera); return eye.z < 1 && Math.abs(eye.x) < 1.05; });
-  if (seen) { step(drops.wait); dirty = true; }
+  if (at === WINDOW) { step(drops.wait); dirty = true; }
   drops.wait = 0;
 }
 setScenery();
@@ -338,7 +371,7 @@ function buildBay(s, i) {
   slab(g, mat.yellow, .5, .035, .05, 0, 2.64, .13);
   lines(g, [-.12, 2.66, .02, -.12, 2.66, .11, .12, 2.66, .02, .12, 2.66, .11]);
   glow(g, 0, 2.63, .16, .55);
-  g.add(bay.shelf); bays.push(bay);
+  bake(g); g.add(bay.shelf); bays.push(bay);
 }
 
 /* ── 책 ── */
@@ -402,7 +435,8 @@ function bookGeo(b, sheet, j) {
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   const uv = g.attributes.uv;
   for (let v = 16; v < 20; v++) uv.setX(v, (j + .03 + uv.getX(v) * .94) / sheet.n);
-  g.clearGroups(); g.addGroup(24, 6, 0); g.addGroup(0, 24, 1); g.addGroup(30, 6, 1);
+  const f = [...g.index.array]; g.setIndex([...f.slice(0, 24), ...f.slice(30), ...f.slice(24, 30)]);     // 재질이 같은 면을 붙여 놓아야 덜 나눠 그린다
+  g.clearGroups(); g.addGroup(30, 6, 0); g.addGroup(0, 30, 1);
   return g;
 }
 function makeBook(id, sheet, j, m) {
@@ -415,7 +449,7 @@ function dress(o) {                                    // 앞표지 입히기
   const u = o.userData;
   return u.dressed ??= coverMat(u.id, u.sheet, u.j).then(m => {
     const g = o.geometry; g.clearGroups();
-    g.addGroup(24, 6, 0); g.addGroup(0, 6, 2); g.addGroup(6, 18, 1); g.addGroup(30, 6, 1);
+    g.addGroup(30, 6, 0); g.addGroup(0, 6, 2); g.addGroup(6, 24, 1);
     o.material = [o.material[0], rest, m]; dirty = true;
   }).catch(() => { u.dressed = null; });
 }
@@ -494,12 +528,12 @@ async function liveSpines(sheet, ids) {
   sheet.ok = imgs.map(Boolean);
   return c;
 }
-let liveNo = 0;
+let liveNo = 0, started = false;                       // 문을 열기 전에는 표지 크기를 오래 기다리지 않는다
 async function starShelf(full) {
   const [{ celebs, readers }, { blurbs, info }, said] = await Promise.all([people(), extras(),
     detail(full)]);
   const list = [...new Map(celebs[full].books.map(b => [b.title, b])).values()], notes = {};
-  const size = await Promise.all(list.map(b => list.length <= 24 ? soon(Promise.all([remote(b.coverUrl), remote(b.spineUrl).then(thin)]), 5000) : null));
+  const size = await Promise.all(list.map(b => list.length <= 24 ? soon(Promise.all([remote(b.coverUrl), remote(b.spineUrl).then(thin)]), started ? 5000 : 1000) : null));
   const ids = list.map((b, i) => {
     const t = b.title, [cov, sp] = size[i] || [], x = info[t] || {};
     let id = DB.books.findIndex(o => o.t === t);
@@ -1129,16 +1163,18 @@ function paint() {
   hemi.intensity = night ? .68 : dull ? 2.72 : 2.62;
   sun.color.set(night ? '#a9b8ff' : '#fff6e0');        // 밤에는 창으로 드는 달빛
   sun.intensity = night ? (dull ? .1 : .3) : dull ? .4 : .95;
-  lamps.forEach(l => { l.intensity = night ? l.userData.k : 0; });
+  lamps.forEach(l => { l.visible = night; l.intensity = l.userData.k; });       // 꺼진 등은 빼야 낮에 가볍다
   glows.forEach(o => { o.visible = night; });
   palmFill.color.set(night ? '#ffe9c4' : '#ffffff'); palmFill.intensity = night ? 1.9 : 2.3;
   buildScenery();
   signs.forEach(f => f()); touch();
 }
+// 화면이 크고 촘촘할수록 점 수가 늘어 느려지므로, 약 350만 점까지만 촘촘하게 그린다
+const sharp = () => Math.min(devicePixelRatio, 2, Math.max(1, Math.sqrt(3.5e6 / (innerWidth * innerHeight))));
 function size() {
   const a = innerWidth / innerHeight;
   camera.fov = a < .8 ? 54 : 40; camera.aspect = a; camera.updateProjectionMatrix();
-  for (const r of [renderer, hand]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
+  for (const r of [renderer, hand]) { r.setPixelRatio(sharp()); r.setSize(innerWidth, innerHeight, false); }
   if (stops.length) { const v = view(at); now.p.copy(v.p); now.t.copy(v.t); fly = null; }
   dirty = true;
 }
@@ -1208,7 +1244,7 @@ async function takeShot(bay) {
     g.drawImage(renderer.domElement, 0, 0, w, h);
   } finally {
     table.visible = bench.visible = true;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); dirty = true;
+    renderer.setPixelRatio(sharp()); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); dirty = true;
   }
   g.fillStyle = night ? '#fff4dc' : '#ffffff'; g.fillRect(0, h, w, foot);
   g.fillStyle = '#fde047'; g.beginPath(); g.arc(96, h + foot / 2, 20, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#111'; g.stroke();
@@ -1407,12 +1443,12 @@ async function start() {
   index(); size(); paint(); fillTable(); bays.forEach(fillBay); gestures(); paintMark();
   go(0, true);
   let n = 0; const all = [...rowMat.values()].map(m => m.ready.then(() => bar(70 + 30 * ++n / rowMat.size)));
-  await Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 6000))]);
-  liveWeather();
+  await Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 1200))]);   // 늦는 책등은 문을 연 뒤에 채워진다
+  started = true; liveWeather();
   requestAnimationFrame(frame);
   $('load').classList.add('off');
   house = [...DB.shelves];
-  if (first) dealAhead();                              // 늦어진 첫 묶음은 다음 책장으로 쓴다
+  if (first) setTimeout(dealAhead, 3000);                              // 늦어진 첫 묶음은 다음 책장으로 쓴다
   const asked = new URLSearchParams(location.search), star = asked.get('star'), group = asked.get('group');
   if (star || group) (async () => {
     // 그룹 주소로 들어왔으면 멤버를 먼저 꽂고, 보던 책장이 있으면 그 앞으로 간다
