@@ -1230,7 +1230,7 @@ function frame(ms) {
 }
 
 /* ── 책장 캡처 ──
-   지금 선 책장을 정면에서 다시 그려 세로 그림(2160×2700)으로 만든다. 화면 크기나 단추, 앞에 놓인 매대나 의자와는 상관없다. */
+   지금 선 책장을 정면에서 다시 그려 세로 그림(2160×2700)으로 만든다. 화면 크기나 단추, 앞에 놓인 매대나 의자, 옆 책장과는 상관없다. */
 let shot = null;                                       // { url, file } 마지막으로 찍은 그림
 async function takeShot(bay) {
   await Promise.race([Promise.all([...bay.books.map(dress), ...bay.s.pages[bay.page].map(r => rowMat.get(r.sheet.id)?.ready)]), new Promise(ok => setTimeout(ok, 8000))]);
@@ -1238,12 +1238,15 @@ async function takeShot(bay) {
   c.width = w; c.height = h + foot;
   const cam = new T.PerspectiveCamera(40, w / h, .05, 40), up = new T.Vector3();
   bay.g.localToWorld(cam.position.set(0, 1.5, 3.75)); cam.lookAt(bay.g.localToWorld(up.set(0, 1.42, 0)));
+  const aside = [table, bench, ...bays.filter(b => b !== bay).map(b => b.g)];   // 옆 책장도 치워 한 책장만 담는다
   try {                                                // 그리고 되돌리는 일을 한 번에 끝내 화면은 깜박이지 않는다
-    table.visible = bench.visible = false;
+    aside.forEach(o => o.visible = false);
+    renderer.shadowMap.needsUpdate = true;              // 치운 것들의 그림자가 남지 않게
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.render(scene, cam);
     g.drawImage(renderer.domElement, 0, 0, w, h);
   } finally {
-    table.visible = bench.visible = true;
+    aside.forEach(o => o.visible = true);
+    renderer.shadowMap.needsUpdate = true;
     renderer.setPixelRatio(sharp()); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); dirty = true;
   }
   g.fillStyle = night ? '#fff4dc' : '#ffffff'; g.fillRect(0, h, w, foot);
