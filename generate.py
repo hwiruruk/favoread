@@ -5636,7 +5636,8 @@ for name, info in celebs.items():
 
     # 제목에 이름을 세 번 넣으면 구글이 키워드 반복으로 보고 제목을 갈아치운다.
     # 한 번만 쓰고, 검색어와 맞닿는 말(reading list · books)만 남긴다.
-    title_text = 'What Does ' + _name_pl + ' Read? Reading List & Books (' + str(n) + ')'
+    # 해외 검색어는 "rm book list", "books rm has read" 꼴이 많다
+    title_text = _name_pl + ' Book List: ' + str(n) + ' Book' + ('s' if n != 1 else '') + ' Read & Recommended'
 
     # 설명도 이름 한 번. 대신 실제 책 제목 세 권을 넣는다 —
     # 구글이 meta description을 버리고 본문에서 목록을 긁어가던 자리를
@@ -6023,7 +6024,7 @@ for name, info in celebs.items():
            if img.startswith('http') else '')
         + '    </div>\n'
         '    <div>\n'
-        '      <h1>' + esc(name_en) + ' Books<span style="font-weight:400;color:#666;font-size:18px"> · '
+        '      <h1>' + esc(name_en) + ' Book List<span style="font-weight:400;color:#666;font-size:18px"> · '
         + esc(name) + ' 책</span></h1>\n'
         # 소개 한 줄이 없으면 직업이라도 적는다. 이 줄이 없으면 검색엔진이
         # 이 사람이 배우인지 아이돌인지 알 방법이 페이지 안에 하나도 없다.
@@ -6041,10 +6042,12 @@ for name, info in celebs.items():
         '    </div>\n'
         '  </header>\n'
         '  <section class="intro">\n'
-        '    <p style="margin:0">' + str(n) + ' book' + ('s' if n != 1 else '')
-        + ' read or recommended by <strong>' + esc(_name_pl) + '</strong> (' + esc(name) + ')'
-        + ((', a ' + esc(_role_lbl)) if _roles else '')
-        + ', gathered from interviews, YouTube, and SNS sources.</p>\n'
+        '    <p style="margin:0"><strong>' + esc(_name_pl) + '</strong> (' + esc(name) + ')'
+        + ((', a ' + esc(_role_lbl) + ',') if _roles else '')
+        + ' has ' + str(n) + ' book' + ('s' if n != 1 else '') + ' on this list'
+        + ((', including ' + esc(', '.join(_top3))) if _top3 else '')
+        + '. Every book was read or recommended in an interview, YouTube video or SNS post, '
+          'and each entry links to its source.</p>\n'
         + en_bias_html
         + en_glance_html
         + '  </section>\n'
@@ -6398,10 +6401,9 @@ for _group in sorted(en_groups, key=lambda g: g.lower()):
 
     n_members, n_books = len(members), len(gbooks)
     # 이름을 두 번 넣으면 길어지고 구글이 제목을 갈아치운다. 짧을 때만 꼬리를 붙인다.
-    g_title = _group + ' Members’ Book Recommendations'
-    _with_tail = g_title + ' — What ' + _group + ' Reads'
-    if len(_with_tail) <= 62:
-        g_title = _with_tail
+    g_title = _group + ' Book List: What ' + _group + ' Members Read'
+    if len(g_title) > 62:
+        g_title = _group + ' Book List'
     picks = [t for t, _ in ranked[:3]]
     g_desc = (_group + ' members have read ' + str(n_books) + ' books'
               + ((', including ' + ', '.join(picks[:-1]) + ' and ' + picks[-1])
@@ -6482,12 +6484,13 @@ for _group in sorted(en_groups, key=lambda g: g.lower()):
         '</head>\n'
         '<body>\n'
         '  <nav><a href="' + EN_BASE + '">← My Bias Book</a></nav>\n'
-        '  <h1>' + esc(_group) + ' Members’ Book Recommendations</h1>\n'
+        '  <h1>' + esc(_group) + ' Book List</h1>\n'
         '  <div class="lead"' + ((' style="' + group_box_style(_group)[0] + '"') if group_box_style(_group)[0] else '') + '>\n'
         '    <p style="margin:0">Every book we could verify that <strong>' + esc(_group)
         + '</strong> members have read or recommended — ' + str(n_books) + ' books across '
         + str(n_members) + ' members'
         + ((', ' + str(len(shared)) + ' of them read by more than one member') if shared else '')
+        + ((', including ' + esc(', '.join(t for t, _ in ranked[:3]))) if ranked else '')
         + '. Each entry links to the interview, YouTube video or SNS post it came from. '
         'Pick a member to see what your bias reads.</p>\n'
         '  </div>\n'
@@ -6765,6 +6768,100 @@ write_if_changed('en/share/ranking.html', _v2_page(
     BASE + 'share/ranking.html'))
 _v2_lang = 'ko'
 print("✅ /en/ 랭킹 페이지 생성: en/share/ranking.html")
+
+# ── /en/list/*.html — 주제별 목록 ──────────────────────────────────
+# "korean novels kpop idols read"처럼 주제로 찾는 검색어용. 사람·그룹·직업 페이지와
+# 겹치지 않게 책의 분야(예스24 카테고리)로 나눈다.
+# (slug, 분야 경로에 든 말, 짧은 이름, 제목)
+EN_LISTS = [
+    ('korean-novels', ('한국소설',), 'Korean Novels', 'Korean Novels K-Pop Idols & K-Drama Actors Read'),
+    ('korean-essays', ('한국 에세이',), 'Korean Essays', 'Korean Essay Books K-Pop Idols & K-Drama Actors Read'),
+    ('korean-poetry', ('한국시', '한국 시'), 'Korean Poetry', 'Korean Poetry K-Pop Idols & K-Drama Actors Read'),
+    ('japanese-novels', ('일본소설',), 'Japanese Novels', 'Japanese Novels K-Pop Idols & K-Drama Actors Read'),
+]
+try:
+    with open('data/categories.json', encoding='utf-8') as f:
+        _list_cats = json.load(f).get('books') or {}
+except Exception as e:
+    print(f"⚠️ categories.json 로드 실패: {e}")
+    _list_cats = {}
+
+
+def _in_list(title, words):
+    cats = (_list_cats.get(title) or {}).get('cats') or []
+    # 첫 경로가 대표 분류다
+    return bool(cats) and any(part.startswith(words) for part in cats[0].get('path', []))
+
+
+_v2_lang = 'en'
+_list_pool = merge_title_variants(book_celebs.items())
+_list_rows = {}
+for _lslug, _words, _short, _ltitle in EN_LISTS:
+    _rows = []
+    for t, bi in _list_pool:
+        if t not in book_title_en or not _in_list(t, _words):
+            continue
+        rd = sorted((n for n in bi['celebs'] if n in en_celeb_pos), key=lambda n: _v2_cname(n).lower())
+        if rd:
+            _rows.append((t, bi['author'], rd))
+    if len(_rows) >= 10:
+        _list_rows[_lslug] = sorted(_rows, key=lambda r: (-len(r[2]), _v2_bname(r[0]).lower()))
+en_list_pages = [x for x in EN_LISTS if x[0] in _list_rows]
+
+os.makedirs('en/list', exist_ok=True)
+for _lslug, _words, _short, _ltitle in en_list_pages:
+    _all = _list_rows[_lslug]
+    _rows = _all[:40]
+    _url = EN_BASE + 'list/' + _lslug + '.html'
+    _picks = ', '.join(_v2_bname(r[0]) for r in _rows[:3])
+    # 'Korean poetry' → 'Korean poetry books' (나라 이름은 대문자로 둔다)
+    _adj, _kind = _short.split()
+    _noun = _adj + ' ' + ('poetry books' if _kind == 'Poetry' else _kind.lower())
+    _desc_l = str(len(_all)) + ' ' + _noun + ' read by Korean stars, ranked by readers: ' + _picks + '.'
+    if len(_desc_l) > 165:
+        _desc_l = str(len(_all)) + ' ' + _noun + ' read by K-pop idols and K-drama actors, ranked by readers.'
+    _ld = json.dumps({
+        '@context': 'https://schema.org', '@type': 'CollectionPage', 'name': _ltitle, 'url': _url,
+        'inLanguage': 'en', 'description': _desc_l,
+        'isPartOf': {'@type': 'WebSite', 'name': 'My Bias Book', 'url': EN_BASE},
+        'mainEntity': {'@type': 'ItemList', 'numberOfItems': len(_rows), 'itemListElement': [
+            {'@type': 'ListItem', 'position': i + 1, 'name': _v2_bname(r[0])}
+            for i, r in enumerate(_rows)]},
+    }, ensure_ascii=False, indent=2)
+    _head = (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n' + GA_TAG +
+        '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '  <title>' + esc(_ltitle) + ' | My Bias Book</title>\n'
+        '  <meta name="description" content="' + esc(_desc_l) + '">\n'
+        '  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">\n'
+        '  <meta property="og:title" content="' + esc(_ltitle) + '">\n'
+        '  <meta property="og:description" content="' + esc(_desc_l) + '">\n'
+        '  <meta property="og:url" content="' + esc(_url) + '">\n'
+        '  <meta property="og:type" content="website">\n'
+        '  <meta property="og:locale" content="en_US">\n'
+        '  <meta property="og:site_name" content="My Bias Book">\n'
+        '  <meta property="og:image" content="' + OG_SITE_EN + '">\n'
+        '  <link rel="canonical" href="' + esc(_url) + '">\n'
+        '  <link rel="icon" href="' + BASE + 'favicon.svg" type="image/svg+xml">\n'
+        '  <script type="application/ld+json">\n  ' + _ld + '\n  </script>\n'
+    )
+    _tabs = ('      <div class="tabs">' + ''.join(
+        '<a href="' + EN_BASE + 'list/' + s2 + '.html"'
+        + (' class="on" aria-current="page"' if s2 == _lslug else '') + '>' + esc(sh2) + '</a>'
+        for s2, _w, sh2, _t in en_list_pages) + '</div>\n')
+    write_if_changed('en/list/' + _lslug + '.html', _v2_page(
+        _head, 'READING LISTS BY TOPIC', esc(_ltitle),
+        [str(len(_all)) + ' ' + _noun + ' that Korean celebrities have read or recommended, '
+         'ranked by how many of them picked each one. Every reader\'s page links to the original source.',
+         'Titles marked with an asterisk are working translations: we could not confirm an English edition. '
+         'Search by the original title to find the book.'],
+        _tabs,
+        [('', 'Most-read ' + _noun,
+          ('Showing the top ' + str(len(_rows)) + ' of ' + str(len(_all)) + '.') if len(_all) > 40 else '',
+          _v2_book_rows(_rows, 'celebrities'))]))
+_v2_lang = 'ko'
+print(f"✅ /en/list/ 주제 목록: {len(en_list_pages)}개")
 
 # ── 영문 검색 색인 (assets/v2/search-en.json) ─────────────────────────
 # 새 디자인 영문 페이지의 검색창이 읽는다.
@@ -7258,7 +7355,7 @@ EN_SEARCH_JS = """<script>
   var cards = Array.prototype.slice.call(document.querySelectorAll("#celebs [data-celeb-card]"));
   // 검색 색인은 따로 받는다 — HTML에 넣으면 구글봇이 읽는 2MB를 넘겨 페이지 뒷부분이 잘린다
   var people = [], books = [], byKo = {};
-  var HIDE = ["about", "featured", "categories", "groups", "books", "top-readers", "ranking-link", "report", "faq"];
+  var HIDE = ["about", "featured", "categories", "topics", "groups", "books", "top-readers", "ranking-link", "report", "faq"];
   var bookText = {};   // 셀럽 → 읽은 책 제목·작가 (data.json을 받은 뒤 채운다)
   var loaded = false, ready = false, timer = null;
 
@@ -7429,7 +7526,7 @@ en_index = (
     '<head>\n' + GA_TAG +
     '  <meta charset="UTF-8">\n'
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
-    '  <title>My Bias Book | What K-pop Idols &amp; K-Drama Actors Read</title>\n'
+    '  <title>My Bias Book | K-pop Idol &amp; K-Drama Actor Book Lists</title>\n'
     '  <meta name="description" content="What does your bias read? Book lists of K-pop idols (BTS, aespa, IVE, NewJeans), K-drama actors and more — every book traced to its source.">\n'
     '  <meta name="referrer" content="no-referrer">\n'
     '\n'
@@ -7556,6 +7653,18 @@ en_index = (
         + en_category_chips + '\n'
         '    </div>\n'
         '  </section>\n\n') if en_category_pages else '')
+    + (('  <section id="topics" class="w-full">\n'
+        '    <h2 class="text-2xl md:text-3xl font-black mb-8 word-break-keep">Browse by Topic</h2>\n'
+        '    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 md:gap-4">\n'
+        + ''.join(
+            '    <a href="list/' + s2 + '.html" class="flex flex-col justify-between border-2 border-ink '
+            'bg-white shadow-neo-sm hover:shadow-neo hover:-translate-y-0.5 transition-all px-3 py-2.5">\n'
+            '      <span class="font-black text-sm md:text-base leading-tight word-break-keep">' + esc(sh2) + '</span>\n'
+            '      <span class="font-sans text-[10px] md:text-xs text-muted">' + str(len(_list_rows[s2])) + ' books</span>\n'
+            '    </a>\n'
+            for s2, _w, sh2, _t in en_list_pages) +
+        '    </div>\n'
+        '  </section>\n\n') if en_list_pages else '')
     + (('  <section id="groups" class="w-full">\n'
         '    <h2 class="text-2xl md:text-3xl font-black mb-2 word-break-keep">Browse by Group</h2>\n'
         '    <p class="text-sm md:text-base font-bold text-muted mb-8 word-break-keep">'
@@ -7685,12 +7794,12 @@ en_index = (
     '\n'
     '<script>\n'
     '(function() {\n'
-    '  const ids = ["hero", "search", "featured", "categories", "groups", "celebs", "books", "report", "faq"];\n'
+    '  const ids = ["hero", "search", "featured", "categories", "topics", "groups", "celebs", "books", "report", "faq"];\n'
     '  const sections = ids.map(id => document.getElementById(id)).filter(Boolean);\n'
     '  const tabs = document.querySelectorAll(".spy-tab");\n'
     '  if (!sections.length || !tabs.length) return;\n'
     '  // Browse by Type/Group 칸은 탭이 따로 없다 — 셀럽 탭으로 묶어 핫(Trending) 탭과 헷갈리지 않게 한다\n'
-    '  const alias = { categories: "celebs", groups: "celebs" };\n'
+    '  const alias = { categories: "celebs", topics: "celebs", groups: "celebs" };\n'
     '  const setActive = (id) => { id = alias[id] || id; tabs.forEach(t => t.classList.toggle("active", t.dataset.spy === id)); };\n'
     '  const observer = new IntersectionObserver((entries) => {\n'
     '    const visible = entries.filter(e => e.isIntersecting)\n'
@@ -8293,6 +8402,15 @@ if en_celeb_pages or en_book_pages:
             '    <priority>0.7</priority>',
             '  </url>',
         ]
+    for lslug, _w, _sh, _t in en_list_pages:
+        lines += [
+            '  <url>',
+            '    <loc>' + EN_BASE + 'list/' + lslug + '.html</loc>',
+            '    <lastmod>' + lastmod_for('en/list/' + lslug + '.html') + '</lastmod>',
+            '    <changefreq>weekly</changefreq>',
+            '    <priority>0.7</priority>',
+            '  </url>',
+        ]
     for gslug, _g, _nm, _nb in en_group_pages:
         lines += [
             '  <url>',
@@ -8444,6 +8562,9 @@ _llms_en = [
 _llms_en += ['- [' + EN_ROLE_INFO[role]['hub_name'] + '](' + EN_BASE + 'category/' + cslug + '.html): '
              + str(n_p) + ' people, ' + str(n_b) + ' books'
              for cslug, role, n_p, n_b in sorted(en_category_pages, key=lambda c: -c[2])]
+_llms_en += ['', '## Browse by topic', '']
+_llms_en += ['- [' + t + '](' + EN_BASE + 'list/' + lslug + '.html): ' + str(len(_list_rows[lslug])) + ' books'
+             for lslug, _w, _sh, t in en_list_pages]
 _llms_en += ['', '## Browse by group', '']
 _llms_en += ['- [' + g + '](' + EN_BASE + 'group/' + gslug + '.html): ' + str(nm) + ' members, '
              + str(nb) + ' books'
