@@ -7526,7 +7526,7 @@ en_index = (
     '<head>\n' + GA_TAG +
     '  <meta charset="UTF-8">\n'
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
-    '  <title>My Bias Book | What K-pop Idols &amp; K-Drama Actors Read</title>\n'
+    '  <title>My Bias Book | K-pop Idol &amp; K-Drama Actor Book Lists</title>\n'
     '  <meta name="description" content="What does your bias read? Book lists of K-pop idols (BTS, aespa, IVE, NewJeans), K-drama actors and more — every book traced to its source.">\n'
     '  <meta name="referrer" content="no-referrer">\n'
     '\n'
