@@ -9,6 +9,8 @@
   gtag('config', 'G-42YXZRRS25');
   (function () {
     if (navigator.webdriver || /HeadlessChrome|PhantomJS/.test(navigator.userAgent)) return;
+    // 실제 기기에 거의 없는 화면 크기 — 2026-12 싱가포르발 봇이 쓴 값
+    if (/^(1280x1200|1366x1366)$/.test(screen.width + 'x' + screen.height)) return;
     var events = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
     var done = false, seen = 0;
     function load() {
