@@ -6846,7 +6846,7 @@ for slug, name_en, name_ko in en_celeb_pages:
         '      </div>\n'
         '    </a>'
     )
-en_celeb_grid = '\n'.join(en_celeb_cards)
+en_celeb_grid = re.sub(r'\n\s+', '\n', '\n'.join(en_celeb_cards))  # 들여쓰기는 용량만 먹는다
 
 # 가장 많은 책을 읽은 셀럽 18명 (데스크톱 6열 × 3줄). 한국어 메인의 '내 최애가 읽은 책'과 같은 구성.
 # 영문 책 권수 기준으로 뽑고, 같으면 영문 이름순.
@@ -6934,7 +6934,7 @@ for slug, t_en, t_ko in sorted(en_book_pages,
         '      </div>\n'
         '    </a>'
     )
-en_book_grid = '\n'.join(en_book_cards)
+en_book_grid = re.sub(r'\n\s+', '\n', '\n'.join(en_book_cards))
 
 
 # /en/ 허브에 얹을 '그룹으로 찾기' 칸. 사람 이름을 모르는 해외 방문자는
@@ -7256,13 +7256,11 @@ EN_SEARCH_JS = """<script>
   var hitsCount = document.getElementById("en-book-hits-count");
   var celebSec = document.getElementById("celebs");
   var cards = Array.prototype.slice.call(document.querySelectorAll("#celebs [data-celeb-card]"));
-  var people = JSON.parse(document.getElementById("en-search-people-data").textContent);
-  var books = JSON.parse(document.getElementById("en-search-books-data").textContent);
-  var byKo = {};
-  people.forEach(function (p) { byKo[p.ko] = p; });
+  // 검색 색인은 따로 받는다 — HTML에 넣으면 구글봇이 읽는 2MB를 넘겨 페이지 뒷부분이 잘린다
+  var people = [], books = [], byKo = {};
   var HIDE = ["about", "featured", "categories", "groups", "books", "top-readers", "ranking-link", "report", "faq"];
   var bookText = {};   // 셀럽 → 읽은 책 제목·작가 (data.json을 받은 뒤 채운다)
-  var loaded = false, timer = null;
+  var loaded = false, ready = false, timer = null;
 
   function esc(t) { return String(t || "").replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function clean(t) { return String(t || "").replace(/\\s*\\*\\s*$/, "").replace(/^\\?/, ""); }
@@ -7272,7 +7270,16 @@ EN_SEARCH_JS = """<script>
   function loadMore() {
     if (loaded || !window.enModal) return;
     loaded = true;
-    window.enModal.load().then(function (data) {
+    fetch("search-index.json").then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (index) {
+      people = index.people; books = index.books;
+      people.forEach(function (p) { byKo[p.ko] = p; });
+      ready = true;
+      if (input.value.trim()) run();
+      return window.enModal.load();
+    }).then(function (data) {
       var seen = {};
       books.forEach(function (b) { seen[b.title_ko] = true; });
       Object.keys(data).forEach(function (ko) {
@@ -7291,7 +7298,7 @@ EN_SEARCH_JS = """<script>
         bookText[ko] = norm(parts.join(" "));
       });
       if (input.value.trim()) run();
-    }).catch(function () {});
+    }).catch(function () { if (!ready) loaded = false; });
   }
 
   function bookCard(b, i) {
@@ -7352,9 +7359,10 @@ EN_SEARCH_JS = """<script>
     var parts = [];
     if (shownBooks.length) parts.push(shownBooks.length + " book" + (shownBooks.length === 1 ? "" : "s"));
     if (!hideGrid) parts.push(shown + " celeb" + (shown === 1 ? "" : "s"));
-    summary.textContent = (!shownBooks.length && !shown) ? "No results — try a Korean name or title" : parts.join(" · ");
+    summary.textContent = !ready ? "Loading…" : (!shownBooks.length && !shown) ? "No results — try a Korean name or title" : parts.join(" · ");
   }
 
+  input.addEventListener("focus", loadMore);
   input.addEventListener("input", function () {
     loadMore();
     clearTimeout(timer); timer = setTimeout(run, 60);
@@ -7421,7 +7429,7 @@ en_index = (
     '<head>\n' + GA_TAG +
     '  <meta charset="UTF-8">\n'
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
-    '  <title>What Do Kpop Idols Read? K-pop Idol &amp; K-Drama Actor Book Lists | My Bias Book</title>\n'
+    '  <title>My Bias Book | What K-pop Idols &amp; K-Drama Actors Read</title>\n'
     '  <meta name="description" content="What does your bias read? Book lists of K-pop idols (BTS, aespa, IVE, NewJeans), K-drama actors and more — every book traced to its source.">\n'
     '  <meta name="referrer" content="no-referrer">\n'
     '\n'
@@ -7539,9 +7547,7 @@ en_index = (
     + ((_en_show + '  <div class="text-center">\n' + _EN_LEAD + en_hero_links + '  </div>\n\n') if _en_show else '')
     + EN_SEARCH_SECTION
     + en_featured_html
-    + '  <script type="application/json" id="en-search-books-data">' + json.dumps(en_search_books, ensure_ascii=False) + '</script>\n'
-    '  <script type="application/json" id="en-search-people-data">' + json.dumps(en_search_people, ensure_ascii=False) + '</script>\n'
-    '\n'
+    + '\n'
     + (('  <section id="categories" class="w-full">\n'
         '    <h2 class="text-2xl md:text-3xl font-black mb-2 word-break-keep">Browse by Type</h2>\n'
         '    <p class="text-sm md:text-base font-bold text-muted mb-8 word-break-keep">'
@@ -7699,6 +7705,9 @@ en_index = (
     '</body>\n'
     '</html>'
 )
+write_if_changed('en/search-index.json',
+                 json.dumps({'people': en_search_people, 'books': en_search_books},
+                            ensure_ascii=False, separators=(',', ':')))
 write_if_changed('en/index.html', en_index)
 print(f"✅ /en/index.html 생성")
 
