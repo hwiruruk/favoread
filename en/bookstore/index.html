@@ -3,12 +3,30 @@
 <head>
 <meta charset="utf-8">
 <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-42YXZRRS25"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
   gtag('config', 'G-42YXZRRS25');
+  (function () {
+    if (navigator.webdriver || /HeadlessChrome|PhantomJS/.test(navigator.userAgent)) return;
+    var events = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+    var done = false, seen = 0;
+    function load() {
+      if (done) return;
+      done = true;
+      clearInterval(timer);
+      events.forEach(function (e) { removeEventListener(e, load, true); });
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-42YXZRRS25';
+      document.head.appendChild(s);
+    }
+    events.forEach(function (e) { addEventListener(e, load, {capture: true, passive: true}); });
+    var timer = setInterval(function () {
+      if (document.visibilityState === 'visible' && ++seen >= 10) load();
+    }, 1000);
+  })();
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>My Bias Bookstore</title>

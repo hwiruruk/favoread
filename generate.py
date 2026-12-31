@@ -11,16 +11,37 @@ NO_PHOTO = BASE + 'assets/no-photo.svg'
 # 공개 페이지 <head> 최상단에 공통으로 삽입되는 측정 태그.
 # 내부 관리 도구(editor/, cardnews/)는 noindex이며 통계를 왜곡하므로 제외한다.
 GA_MEASUREMENT_ID = "G-42YXZRRS25"
-GA_TAG = (
-    '  <!-- Google tag (gtag.js) -->\n'
-    '  <script async src="https://www.googletagmanager.com/gtag/js?id=' + GA_MEASUREMENT_ID + '"></script>\n'
-    '  <script>\n'
-    '    window.dataLayer = window.dataLayer || [];\n'
-    '    function gtag(){dataLayer.push(arguments);}\n'
-    "    gtag('js', new Date());\n"
-    "    gtag('config', '" + GA_MEASUREMENT_ID + "');\n"
-    '  </script>\n'
-)
+# 봇 거르기: gtag.js 는 사람이 보고 있다는 신호(터치·클릭·키·휠)가 있거나
+# 화면에 10초 머문 뒤에만 불러온다. 자동 브라우저(webdriver·headless)는 끝까지 안 부른다.
+# 그 전의 gtag() 호출은 dataLayer 에 쌓였다가 불러온 뒤 전송된다.
+# 손으로 쓴 페이지(index.html, bookstore/, match/ 등)에도 같은 코드가 있으니 함께 고친다.
+GA_TAG = """  <!-- Google tag (gtag.js) -->
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '__GA_ID__');
+    (function () {
+      if (navigator.webdriver || /HeadlessChrome|PhantomJS/.test(navigator.userAgent)) return;
+      var events = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+      var done = false, seen = 0;
+      function load() {
+        if (done) return;
+        done = true;
+        clearInterval(timer);
+        events.forEach(function (e) { removeEventListener(e, load, true); });
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=__GA_ID__';
+        document.head.appendChild(s);
+      }
+      events.forEach(function (e) { addEventListener(e, load, {capture: true, passive: true}); });
+      var timer = setInterval(function () {
+        if (document.visibilityState === 'visible' && ++seen >= 10) load();
+      }, 1000);
+    })();
+  </script>
+""".replace('__GA_ID__', GA_MEASUREMENT_ID)
 TODAY = datetime.date.today().isoformat()
 
 # 변경된 파일 추적: path → True/False (이번 실행에서 내용이 바뀐 경우 True)
