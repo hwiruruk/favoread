@@ -1453,7 +1453,14 @@ COPY_BTN_JS = (
 #
 # 키는 한국어 이름·제목이라 한국어와 영문 페이지의 하트 수가 합쳐진다.
 
+# 이 작가들의 책은 하트 버튼 없이 숫자만 보여 준다 (worker.js의 BURST_AUTHORS와 같이 맞춘다).
+NO_HEART_AUTHORS = ['박노해']
+NO_HEART_KEYS = set()   # data.json을 만들 때 채운다
+
+
 def heart_btn_html(key, label, small=False):
+    if key in NO_HEART_KEYS:
+        return '<span class="heart-count" data-heart-count="' + esc(key) + '" hidden></span>'
     return ('<button type="button" class="heart-btn' + (' sm' if small else '') + '"'
             ' data-heart="' + esc(key) + '" aria-pressed="false"'
             ' aria-label="' + esc(label) + '" title="' + esc(label) + '" hidden>'
@@ -2193,6 +2200,11 @@ def load_real_names(path='data/real_names.json'):
     return out
 
 REAL_NAMES = load_real_names()
+
+NO_HEART_KEYS.update(
+    book_heart_key(b['title'])
+    for info in celebs.values() for b in info['books']
+    if any(a in (b['author'] or '') for a in NO_HEART_AUTHORS))
 
 data_json = {
     'generated': TODAY,
