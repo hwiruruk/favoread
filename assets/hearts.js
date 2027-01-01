@@ -183,13 +183,31 @@
   function scanCounts(root) {
     var els = (root || document).querySelectorAll('.heart-count[data-heart-count]');
     if (!els.length) return;
-    loadCelebs().then(function (ok) {
-      Array.prototype.forEach.call(els, function (el) {
+    var celebEls = [], others = {};
+    Array.prototype.forEach.call(els, function (el) {
+      var key = el.getAttribute('data-heart-count');
+      if (key.indexOf('c:') === 0) celebEls.push(el);
+      else others[key] = true;
+    });
+    if (celebEls.length) loadCelebs().then(function (ok) {
+      celebEls.forEach(function (el) {
         var key = el.getAttribute('data-heart-count');
         if (ok && !(key in counts)) counts[key] = 0;
         renderCount(el);
       });
     });
+    // 버튼 없이 숫자만 보이는 책은 /celebs에 없으므로 /counts로 묻는다
+    var keys = Object.keys(others);
+    for (var i = 0; i < keys.length; i += 300) {
+      (function (chunk) {
+        post('/counts', { keys: chunk }).then(function (d) {
+          chunk.forEach(function (k) {
+            counts[k] = (d.counts && d.counts[k]) || 0;
+            renderKey(k);
+          });
+        }).catch(function () {});
+      })(keys.slice(i, i + 300));
+    }
   }
 
   // root 안의 하트 버튼을 보이게 하고 하트 수를 불러온다.

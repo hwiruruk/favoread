@@ -155,6 +155,9 @@ async function heart(request, env) {
 
   const voter = await sha256(voterRaw + '|' + (env.SALT || ''));
 
+  // 박노해 작가 책은 새 하트를 받지 않는다 (빼는 것은 된다)
+  if (on && key.startsWith('b:') && sameAuthor.has(key)) throw new HttpError(403, 'hearts closed');
+
   if (on) {
     const now = Date.now();
     const ipHash = await sha256('ip|' + ip + '|' + (env.SALT || ''));
